@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-NEXUS : dashboard plein écran Tauri v2 pour Fedora 44 (GNOME, Wayland). Spec complète : `PROMPT-NEXUS.md` (source de vérité, ne pas la recopier ici). Avancement et décisions : `docs/PROGRESS.md` — lire en premier après un `/clear`.
+NEXUS : dashboard plein écran Tauri v2 pour Fedora 44 (GNOME, Wayland). Spec complète : `PROMPT-NEXUS.md` (source de vérité, ne pas la recopier ici). Avancement et décisions : dans la mémoire de Claude (hors dépôt).
 
 ## État
 v1.2.0 prête (non publiée) ; v1.1.0 publiée sur https://github.com/MaXelDev/nexus (release avec le .rpm ; le .rpm suffit : autostart + raccourci créé au 1er lancement).
@@ -19,7 +19,7 @@ Attention : dans le zsh de l'utilisateur, `install` est un alias de `sudo dnf in
 - `src/` : frontend.
 - `scripts/setup-secrets.sh`, `scripts/check-secrets.sh` : saisie masquée / vérification OK-ERREUR des secrets.
 - `config.example.toml` : config générique commentée ; la vraie config est dans `~/.config/nexus/config.toml`.
-- `docs/` : maquettes (PC, Android), PROGRESS.md, ADR (0004-0007 : relais, appairage, Keystore, structure mobile), `relay-api.md`.
+- `docs/` : maquettes (PC, Android), ADR (0004-0007 : relais, appairage, Keystore, structure mobile), `relay-api.md`.
 - `relay/` : Worker Cloudflare `nexus-relay` (TypeScript) : seul accès du téléphone aux données ; `npm test`, `npm run check`, `npx wrangler deploy`.
 - `mobile/` : appli Android (2e app Tauri, partage `src/format.ts`, `src/icons.ts`) ; Rust `mobile/src-tauri/src/lib.rs`, plugin Kotlin `.../gen/android/app/src/main/java/io/github/nexus/mobile/NexusPlugin.kt` (Keystore, intents, FLAG_SECURE).
 - `scripts/relay-*.sh|py` : secrets et config du relais, révocation ; `scripts/android-env.sh` (à sourcer), `scripts/android-release.sh` (APK signé).
