@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.1] — 2026-12-25
 
 - The GNOME shortcut really is created only once: deleting it in Settings now sticks.
 - Relay: the 7-day health window no longer shifts by a day around clock changes (needs a relay redeploy).
