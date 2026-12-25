@@ -152,10 +152,10 @@ async fn claude_usage() -> Result<Option<claude_usage::Usage>, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let usage = claude_usage::fetch().transpose()?;
         // Forward to the relay for the phone, on its own thread: the PC card never waits for it.
-        if let (Some(u), Some(r)) = (&usage, config::load().relay) {
+        if let Some(u) = &usage {
             let body = serde_json::to_string(u).map_err(|e| e.to_string())?;
             std::thread::spawn(move || {
-                if let Err(e) = relay::push_usage(&r, body) {
+                if let Err(e) = relay::push_usage(body) {
                     eprintln!("nexus: {e}");
                 }
             });
@@ -218,7 +218,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![hide, appearance, apps, launch_app, command_states, run_command, weather, departures, notion, mails, open_url, claude_usage, pair, take_pair_request])
         .setup(|app| {
             watch_mounts(app.handle());
-            shortcut::ensure(&config::load().shortcut);
+            shortcut::ensure(&config::load().shortcut, &config::dir().join("shortcut-created"));
             // First launch with --toggle (no instance running yet): show right away.
             if std::env::args().any(|a| a == "--pair") {
                 PAIR_PENDING.store(true, std::sync::atomic::Ordering::Relaxed);

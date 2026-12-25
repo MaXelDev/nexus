@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+- The GNOME shortcut really is created only once: deleting it in Settings now sticks.
+- Relay: the 7-day health window no longer shifts by a day around clock changes (needs a relay redeploy).
+- IMAP library updated, so NEXUS keeps building with future Rust versions.
+- The config is no longer re-read when the Claude quota hasn't changed.
+
 ## [1.2.0] — 2026-11-16
 
 - Optional Android companion app and its Cloudflare relay (`relay/`, `mobile/`, README "Android app"). The phone holds no API key, only a revocable read-only token.

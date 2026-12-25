@@ -110,8 +110,8 @@ fn gmail(b: &MailCfg) -> Result<Vec<Message>, String> {
 fn imap_box(b: &MailCfg, host: &str, port: u16, prefix: &str) -> Result<Vec<Message>, String> {
     let user = secrets::get(&format!("{prefix}_user"))?;
     let pass = secrets::get(&format!("{prefix}_password"))?;
-    let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
-    let client = imap::connect((host, port), host, &tls).map_err(|e| format!("IMAP {host} : {e}"))?;
+    let client = imap::ClientBuilder::new(host, port).mode(imap::ConnectionMode::Tls).connect()
+        .map_err(|e| format!("IMAP {host} : {e}"))?;
     // Login errors carry the server's reply only, never the password.
     let mut s = client.login(user, pass).map_err(|(e, _)| format!("connexion IMAP refusée : {e}"))?;
     let mut out = Vec::new();

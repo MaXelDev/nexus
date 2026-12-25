@@ -135,6 +135,8 @@ test("localDate uses the configured time zone", () => {
   const t = Date.parse("2026-11-15T23:30:00Z"); // 00:30 the next day in Paris
   assert.equal(localDate("Europe/Paris", 0, t), "2026-11-16");
   assert.equal(localDate("Europe/Paris", 7, t), "2026-11-09");
+  const dst = Date.parse("2026-03-29T22:30:00Z"); // 00:30 on the 30th, the day after the clocks went forward
+  assert.equal(localDate("Europe/Paris", 1, dst), "2026-03-29");
 });
 
 test("Notion text reads title, select and status", () => {

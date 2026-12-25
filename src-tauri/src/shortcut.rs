@@ -2,6 +2,7 @@
 // enough. Wayland apps can't grab global keys themselves; GNOME Shell runs the command for us.
 // Written through GSettings (same store as Settings → Keyboard), so the user can change it there.
 use gio::prelude::*;
+use std::path::Path;
 
 const MEDIA_KEYS: &str = "org.gnome.settings-daemon.plugins.media-keys";
 const CUSTOM: &str = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding";
@@ -17,8 +18,9 @@ fn set_strv(s: &gio::Settings, key: &str, v: &[String]) {
     let _ = s.set_strv(key, refs.as_slice());
 }
 
-pub fn ensure(binding: &str) {
-    if binding.is_empty() {
+/// `marker`: file left once the shortcut exists, so one deleted by the user is never created again.
+pub fn ensure(binding: &str, marker: &Path) {
+    if binding.is_empty() || marker.exists() {
         return;
     }
     // Not GNOME (schemas missing): gio::Settings::new would abort, so bail out first.
@@ -29,6 +31,7 @@ pub fn ensure(binding: &str) {
     let media = gio::Settings::new(MEDIA_KEYS);
     let mut list = strv(&media, "custom-keybindings");
     if list.iter().any(|p| p == PATH) {
+        mark(marker);
         return; // already created (maybe edited by the user since): leave it alone
     }
     let entry = gio::Settings::with_path(CUSTOM, PATH);
@@ -50,6 +53,14 @@ pub fn ensure(binding: &str) {
         }
     }
     gio::Settings::sync();
+    mark(marker);
+}
+
+fn mark(marker: &Path) {
+    let done = marker.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(marker, ""));
+    if let Err(e) = done {
+        eprintln!("nexus: {} : {e}", marker.display());
+    }
 }
 
 #[cfg(test)]
@@ -63,7 +74,9 @@ mod tests {
         if gio::SettingsSchemaSource::default().and_then(|s| s.lookup(CUSTOM, true)).is_none() {
             return; // no GNOME schemas on this machine
         }
-        ensure("<Super>Above_Tab");
+        let marker = std::env::temp_dir().join(format!("nexus-shortcut-test-{}", std::process::id()));
+        let _ = std::fs::remove_file(&marker);
+        ensure("<Super>Above_Tab", &marker);
         let entry = gio::Settings::with_path(CUSTOM, PATH);
         assert_eq!(entry.string("binding"), "<Super>Above_Tab");
         assert!(strv(&gio::Settings::new(MEDIA_KEYS), "custom-keybindings").contains(&PATH.to_string()));
@@ -72,7 +85,13 @@ mod tests {
         assert_eq!(strv(&wm, "switch-group-backward"), ["<Shift><Alt>Above_Tab"]);
 
         let _ = entry.set_string("binding", "<Super>F12"); // user changed it in Settings
-        ensure("<Super>Above_Tab");
+        ensure("<Super>Above_Tab", &marker);
         assert_eq!(entry.string("binding"), "<Super>F12");
+
+        let media = gio::Settings::new(MEDIA_KEYS);
+        set_strv(&media, "custom-keybindings", &[]); // user deleted it in Settings
+        ensure("<Super>Above_Tab", &marker);
+        assert!(strv(&media, "custom-keybindings").is_empty());
+        let _ = std::fs::remove_file(&marker);
     }
 }

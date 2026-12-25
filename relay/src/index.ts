@@ -62,7 +62,9 @@ async function section<T>(name: string, configured: unknown, seconds: number, lo
 
 /** "YYYY-MM-DD" in `tz`, `daysBack` days ago. */
 export function localDate(tz: string, daysBack = 0, now = Date.now()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(now - daysBack * 864e5));
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(now);
+  // Step back on the calendar, not in hours: days last 23 or 25 h when the clocks change.
+  return new Date(Date.parse(today) - daysBack * 864e5).toISOString().slice(0, 10);
 }
 
 async function summary(env: Env) {

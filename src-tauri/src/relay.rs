@@ -14,13 +14,14 @@ fn base(cfg: &RelayCfg) -> Result<&str, String> {
 /// Last quota sent: only changes are pushed (the relay's KV allows 1,000 writes/day).
 static LAST_PUSH: Mutex<Option<String>> = Mutex::new(None);
 
-/// `body` = the usage as JSON.
-pub fn push_usage(cfg: &RelayCfg, body: String) -> Result<(), String> {
+/// `body` = the usage as JSON. The config is read only when there is something new to send.
+pub fn push_usage(body: String) -> Result<(), String> {
     if LAST_PUSH.lock().unwrap().as_deref() == Some(body.as_str()) {
         return Ok(());
     }
+    let Some(cfg) = crate::config::load().relay else { return Ok(()) };
     let token = secrets::get("relay_push_token")?;
-    crate::http::AGENT.post(&format!("{}/v1/claude-usage", base(cfg)?))
+    crate::http::AGENT.post(&format!("{}/v1/claude-usage", base(&cfg)?))
         .header("Authorization", &format!("Bearer {token}"))
         .header("Content-Type", "application/json")
         .send(&body)
