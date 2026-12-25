@@ -9,7 +9,11 @@
 
 ![NEXUS showing demo data](docs/screenshot.png)
 
-*Screenshot with demo data. On open, the cards fly in from the screen edges; on close, they fly back out.*
+*Screenshot with demo data.*
+
+![Cards flying in and out when NEXUS opens and closes](docs/demo.gif)
+
+*On open, the cards fly in from the screen edges; on close, they fly back out.*
 
 ## Features
 
