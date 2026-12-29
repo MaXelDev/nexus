@@ -36,7 +36,7 @@ Every card is optional: remove its section from the config and it disappears.
 Download the `.rpm` from the [latest release](https://github.com/MaXelDev/nexus/releases/latest), then:
 
 ```bash
-sudo dnf install ./nexus-*.x86_64.rpm
+sudo dnf install ./nexus-dashboard-*.x86_64.rpm
 ```
 
 That's all. Press **Super+²** on an AZERTY keyboard (**Super+`** on QWERTY: the key above Tab) to show the dashboard, and **Escape** to close it. Launching an app or a command also closes it.
@@ -218,7 +218,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 ## Uninstall
 
 ```bash
-sudo dnf remove nexus
+sudo dnf remove nexus-dashboard
 rm -rf ~/.config/nexus ~/.local/share/io.github.nexus.dashboard
 for k in notion_token gmail_client_id gmail_client_secret gmail_refresh_token \
          zmail_user zmail_password grandlyon_user grandlyon_password; do
@@ -244,6 +244,6 @@ NEXUS est un tableau de bord plein écran pour Fedora GNOME (Wayland). Il reste 
 
 Il regroupe l'horloge, vos applications, des commandes WezTerm, la météo, les prochains passages des transports, Notion, vos mails Gmail et IMAP, et votre quota Claude.
 
-Les secrets restent dans le trousseau GNOME, et toute la configuration est dans `~/.config/nexus/config.toml`. Installation : `sudo dnf install ./nexus-*.rpm`, c'est tout.
+Les secrets restent dans le trousseau GNOME, et toute la configuration est dans `~/.config/nexus/config.toml`. Installation : `sudo dnf install ./nexus-dashboard-*.rpm`, c'est tout.
 
 Une appli Android (APK) optionnelle affiche le même résumé sur le téléphone via un relais Cloudflare personnel : aucune clé d'API sur le téléphone, un seul jeton en lecture seule, révocable avec `scripts/relay-revoke.sh` en cas de perte (voir « Android app »).
