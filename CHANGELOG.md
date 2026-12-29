@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.2.2] — unreleased
+## [1.2.2] — 2026-12-29
 
 - The package is now called `nexus-dashboard`. Fedora ships an unrelated `nexus` package (a scientific data format), and `dnf upgrade` replaced NEXUS with it. The command stays `nexus`, and your settings, keyring entries and shortcut are kept.
 - Installing this version removes the old `nexus` package, whether it is NEXUS 1.2.1 or older or Fedora's (Tauri cannot limit this to some versions).
