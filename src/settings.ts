@@ -25,6 +25,7 @@ let places: Place[] = [];
 let status = "";
 let failed = false;
 let confirmClose = false;
+let fresh = false; // first start: show the welcome text
 
 const get = (path: string) => path.split(".").reduce<any>((o, k) => o?.[k], draft);
 function set(path: string, value: unknown) {
@@ -77,15 +78,18 @@ const HEALTH: Field[] = [
   ["score", "Propriété du score"], ["date", "Propriété de la date"],
   ["filter_property", "Propriété à filtrer"], ["filter_value", "Valeur à garder"],
 ];
-/** New sections start with the values of config.example.toml. */
+/** New sections start empty, except for generic names that are only a starting point. */
 const NEW: Record<string, () => Obj> = {
-  weather: () => ({ latitude: 45.764, longitude: 4.835, place: "Lyon" }),
+  weather: () => ({}),
   transport: () => ({ provider: "tcl", stop_name: "", stop_ids: [], lines: [] }),
   notion: () => ({ tasks: { database: "", title: "Name", subject: "Subject", date: "Due", status: "Status", done_value: "Done", exam_value: "Exam" } }),
   "notion.health": () => ({ database: "", score: "Score", date: "Date", filter_property: "Status", filter_value: "Filled" }),
   gmail: () => ({ name: "Gmail", label: "Gmail", kind: "gmail", urgent: "Urgent", todo: "To do" }),
   imap: () => ({ name: "Mail", label: "", kind: "imap", host: "", port: 993, secret_prefix: "mail", urgent: "Urgent", todo: "To do" }),
 };
+
+/** What to do, in order, and the page where it happens. */
+const help = (steps: string, url: string, label: string) => `<p class="muted">${steps}</p><div class="st-line">${btn("link", label, url)}</div>`;
 
 const block = (title: string, on: boolean, path: string, body: () => string, test = "") => `
   <section class="nx-pill st-block"><div class="head"><h3>${title}</h3><div class="aside st-line">
@@ -95,14 +99,18 @@ const test = (service: string, index = 0) => btn("test", "Enregistrer et tester"
 function services() {
   const boxes = (draft.mail ?? []) as Obj[];
   return [
+    fresh ? `<section class="nx-pill st-block"><h3>Bienvenue dans NEXUS</h3>
+      <p class="muted">Clique sur « Ajouter » à côté de ce que tu veux voir, puis sur « Enregistrer et tester ». Tout est facultatif, et le bouton de réglages à côté de l'heure ramène ici quand tu veux. Le plus simple pour commencer : la météo, sans compte.</p></section>` : "",
     block("Météo", !!draft.weather, "weather", () => `
-      <div class="st-field"><span>Chercher une ville</span><div class="st-line"><input class="nx-pill" id="st-city" placeholder="Lyon" aria-label="Ville">${btn("city", "Chercher")}</div></div>
+      <div class="st-field"><span>Chercher une ville</span><div class="st-line"><input class="nx-pill" id="st-city" placeholder="Nom de ta ville" aria-label="Ville">${btn("city", "Chercher")}${btn("locate", "Utiliser ma position")}</div></div>
       ${places.map((p, i) => btn("place", `${esc(p.name)} <span class="muted">${esc(p.detail)}</span>`, i)).join("")}
-      ${inputs("weather", [["place", "Nom affiché"], ["latitude", "Latitude", "number"], ["longitude", "Longitude", "number"]])}`, test("weather")),
+      ${draft.weather.latitude == null ? "" : inputs("weather", [["place", "Nom affiché"]])}`, test("weather")),
     block("Transports (TCL, Lyon)", !!draft.transport, "transport", () => `
+      ${help("1. Crée un compte gratuit. 2. Demande l'accès aux « Prochains passages du réseau TCL ». 3. Colle ici ton compte et les identifiants de ton arrêt.", "https://data.grandlyon.com/", "Ouvrir data.grandlyon.com")}
       ${inputs("transport", [["stop_name", "Nom de l'arrêt"], ["stop_ids", "Identifiants d'arrêt", "numbers", "12345, 12346"], ["lines", "Lignes (vide = toutes)", "list", "T1, T4"]])}
       ${secret("grandlyon_user", "Compte data.grandlyon.com")}${secret("grandlyon_password", "Mot de passe")}`, test("transport")),
     block("Notion", !!draft.notion, "notion", () => `
+      ${help("1. Crée une intégration interne et colle son jeton ici. 2. Dans Notion, sur ta base : menu •••, puis Connexions, puis ajoute l'intégration. 3. Colle le lien de la base et vérifie le nom de ses propriétés (majuscules comprises).", "https://www.notion.so/profile/integrations", "Ouvrir les intégrations Notion")}
       ${secret("notion_token", "Jeton de l'intégration")}${inputs("notion.tasks", TASKS)}
       ${block("Santé (facultatif)", !!draft.notion.health, "notion.health", () => inputs("notion.health", HEALTH))}`, test("notion")),
     ...boxes.map((b, i) => block(`Mail · ${esc(b.name ?? "")}`, true, `mail.${i}`, () => {
@@ -112,11 +120,12 @@ function services() {
         ...(b.kind === "gmail" ? [] : [["host", "Serveur IMAP", "text", "imap.example.org"], ["port", "Port (TLS)", "number"],
           ["open_url", "Webmail ouvert au clic", "text", "https://…"], ["secret_prefix", "Préfixe dans le trousseau"]] as Field[])])}
       ${b.kind === "gmail"
-        ? `${secret("gmail_client_id", "Client OAuth : identifiant")}${secret("gmail_client_secret", "Client OAuth : secret")}
+        ? `${help("1. Crée un projet Google Cloud et active l'API Gmail. 2. Écran de consentement « Externe », avec ton adresse en utilisateur test. 3. Crée un client OAuth « Application de bureau » et colle ses deux codes ici. 4. Autorise dans le navigateur.", "https://console.cloud.google.com/apis/library/gmail.googleapis.com", "Ouvrir Google Cloud")}
+           ${secret("gmail_client_id", "Client OAuth : identifiant")}${secret("gmail_client_secret", "Client OAuth : secret")}
            <div class="st-line"><span class="muted"><span class="dot ${present.gmail_refresh_token ? "ok" : "off"}"></span> Autorisation Google : ${present.gmail_refresh_token ? "donnée" : "à donner"}</span>${btn("gmail", "Autoriser dans le navigateur")}</div>`
         : p ? secret(`${p}_user`, "Identifiant") + secret(`${p}_password`, "Mot de passe") : ""}`;
     }, test("mail", i))),
-    `<div class="st-line">${btn("add", "+ Boîte Gmail", "gmail")}${btn("add", "+ Boîte IMAP", "imap")}</div>`,
+    `<div class="st-line">${btn("add", "+ Boîte Gmail", "gmail")}${btn("add", "+ Autre boîte mail (IMAP)", "imap")}</div>`,
   ].join("");
 }
 
@@ -150,7 +159,7 @@ function commands() {
 function render() {
   const top = panel.querySelector(".st-body")?.scrollTop ?? 0;
   panel.innerHTML = `
-    <div class="head">${svg(ICON.gear)}<h2 id="st-title">Réglages</h2>
+    <div class="head">${svg(ICON.sliders)}<h2 id="st-title">Réglages</h2>
       <div class="tabs" role="tablist">${Object.entries(TABS).map(([k, v]) => `<button class="nx-btn tab" type="button" role="tab" aria-selected="${k === tab}" data-act="tab" data-arg="${k}">${v}</button>`).join("")}</div></div>
     <div class="st-body">${{ services, apps, commands }[tab]()}</div>
     <div class="st-line st-foot"><span id="st-status" role="status" class="${failed ? "bad" : ""}">${esc(status)}</span>${btn("close", "Fermer")}${btn("save", "Enregistrer", "", "main")}</div>`;
@@ -168,6 +177,8 @@ async function refreshSecrets() {
 }
 
 async function save() {
+  if (draft.weather && (draft.weather.latitude == null || draft.weather.longitude == null)) throw "Météo : cherche ta ville, puis choisis-la dans la liste.";
+  if (draft.notion && !draft.notion.tasks?.database) throw "Notion : colle le lien de ta base des tâches.";
   if (dirty.size) {
     const sections = Object.fromEntries([...dirty].map((k) => [k, draft[k] ?? null]));
     draft = await invoke<Obj>("settings_save", { sections });
@@ -184,6 +195,7 @@ const ACTIONS: Record<string, (arg: string) => unknown> = {
   close: () => closeSettings(),
   save,
   add(arg) {
+    say("");
     if (arg === "gmail" || arg === "imap") {
       const boxes: Obj[] = (draft.mail ??= []);
       const box = NEW[arg]();
@@ -195,6 +207,7 @@ const ACTIONS: Record<string, (arg: string) => unknown> = {
   },
   new(list) { set(`${list}.${(draft[list] ??= []).length}`, list === "apps" ? { name: "", desktop: "" } : { label: "", command: "" }); },
   remove(arg) {
+    say("");
     const [list, i] = arg.split(".");
     if (Array.isArray(draft[list])) { draft[list].splice(Number(i), 1); dirty.add(list); } else set(arg, null);
   },
@@ -210,6 +223,13 @@ const ACTIONS: Record<string, (arg: string) => unknown> = {
     places = await invoke<Place[]>("find_place", { name });
     say(places.length ? "Choisis la bonne ville." : "Aucune ville trouvée.", !places.length);
   },
+  async locate() {
+    say("Recherche de ta position…");
+    const p = await invoke<{ latitude: number; longitude: number; accuracy: number }>("locate");
+    set("weather.place", "Ma position"); set("weather.latitude", p.latitude); set("weather.longitude", p.longitude);
+    places = [];
+    say(`Position trouvée, à ${p.accuracy} km près. Si la météo semble fausse, cherche plutôt ta ville.`);
+  },
   place(arg) {
     const p = places[Number(arg)];
     set("weather.place", p.name); set("weather.latitude", p.latitude); set("weather.longitude", p.longitude);
@@ -223,6 +243,10 @@ const ACTIONS: Record<string, (arg: string) => unknown> = {
     await invoke("secret_set", { key, value });
     await refreshSecrets();
     say("Secret enregistré dans le trousseau.");
+  },
+  async link(url) {
+    await invoke("open_url", { url });
+    hooks.closeDashboard(); // same reason as `gmail`; the panel keeps what was typed
   },
   async gmail() {
     // The dashboard stays above every window: leave, or the browser would be hidden behind it.
@@ -254,6 +278,10 @@ panel.addEventListener("input", (e) => {
   const el = e.target as HTMLInputElement;
   if (el.dataset.path) set(el.dataset.path, parse(el.dataset.kind as Kind, el.value));
 });
+panel.addEventListener("keydown", (e) => {
+  const el = e.target as HTMLElement;
+  if (e.key === "Enter" && el.matches(".st-line input")) el.parentElement!.querySelector<HTMLElement>("[data-act]")?.click();
+});
 panel.addEventListener("change", (e) => {
   const el = e.target as HTMLSelectElement;
   if (!el.dataset.app) return;
@@ -278,8 +306,10 @@ export function closeSettings() {
   panel.innerHTML = "";
 }
 
-export async function openSettings() {
+export async function openSettings(first = false) {
   if (settingsOpen()) return;
+  fresh = first;
+  if (first) tab = "services";
   root.hidden = false;
   dirty.clear();
   places = [];

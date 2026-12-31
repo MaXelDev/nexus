@@ -86,6 +86,7 @@ async function refreshNotion() {
 
 type Cmd = { label: string; subtitle: string; enabled: boolean; indicator?: boolean | null };
 function renderCommands(d: Cmd[]) {
+  $("commands").hidden = !d.length;
   // An odd last button spans both columns, like "Sauvegarde Lexar" in the mockup.
   const btns = d.map((c, i) => `
     <button class="nx-pill nx-btn cmd${d.length % 2 && i === d.length - 1 ? " wide" : ""}" type="button" data-i="${i}"${c.enabled ? "" : " disabled"}>
@@ -341,6 +342,13 @@ function open() {
   timers.forEach(clearInterval);
   timers = [setInterval(refreshWeather, WEATHER_EVERY), setInterval(refreshBoard, BOARD_EVERY), setInterval(refreshNotion, NOTION_EVERY), setInterval(refreshMails, MAIL_EVERY), setInterval(refreshClaude, CLAUDE_EVERY)];
   play("normal");
+  welcome().catch(console.error);
+}
+/** Fresh install: the first opening goes straight to the (empty) settings, once. */
+async function welcome() {
+  if (cache.get("welcomed") || !(await invoke<boolean>("first_run"))) return;
+  cache.set("welcomed", true);
+  await openSettings(true);
 }
 // ---------- pairing (`nexus --pair`) ----------
 let pairTimer = 0;
@@ -415,8 +423,8 @@ function reloadCards() {
 
 async function boot() {
   render();
-  $("gear").innerHTML = svg(ICON.gear, 18);
-  $("gear").addEventListener("click", openSettings);
+  $("gear").innerHTML = svg(ICON.sliders, 18);
+  $("gear").addEventListener("click", () => openSettings());
   initSettings({ saved: reloadCards, closeDashboard: close });
   if (!("__TAURI_INTERNALS__" in window)) return preview();
   await applyAppearance();

@@ -29,7 +29,7 @@
 - **Your secrets stay in the GNOME keyring**, never in a file.
 - **Optional Android app**: the same summary on your phone, through a relay you host on your own free Cloudflare account. No API key on the phone. See [Android app](#android-app-optional).
 
-Every card is optional: remove its section from the config and it disappears.
+Every card is optional: you only see the ones you add.
 
 ## Installation (Fedora 44)
 
@@ -39,13 +39,15 @@ Download the `.rpm` from the [latest release](https://github.com/MaXelDev/nexus/
 sudo dnf install ./nexus-dashboard-*.x86_64.rpm
 ```
 
-That's all. Press **Super+²** on an AZERTY keyboard (**Super+`** on QWERTY: the key above Tab) to show the dashboard, and **Escape** to close it. Launching an app or a command also closes it.
+Then press **Super+²** on an AZERTY keyboard, or **Super+`** on QWERTY (the key above Tab). Press **Escape** to close the dashboard. Launching an app or a command closes it too.
+
+The first time it opens, NEXUS shows its settings, empty. See [First steps](#first-steps).
 
 What the package does for you:
 
-- **Starts NEXUS hidden** in your current session and at every login (`/etc/xdg/autostart/nexus.desktop`).
-- **Creates the GNOME shortcut** on first start: Settings → Keyboard → Custom Shortcuts → NEXUS, which runs `nexus --toggle`. Wayland apps can't grab global keys, so GNOME runs this command for us. That key is GNOME's "switch windows of an app" by default; NEXUS takes the Super variant and leaves Alt+the same key alone. To use another key, change it in Settings. To stop NEXUS from creating it, set `shortcut = ""` in the config.
-- **Works without a config file**: clock, a grid of stock Fedora apps and, if Claude Code is installed, its usage. Add the other cards in the config (below).
+- **Starts NEXUS hidden** in your current session and at every login.
+- **Creates the GNOME shortcut** on first start. To use another key, open GNOME Settings → Keyboard → Custom Shortcuts → NEXUS.
+- **Works right away** with the clock, the usual Fedora apps and, if Claude Code is installed, its usage.
 
 ### Build from source
 
@@ -61,54 +63,65 @@ npm run tauri build    # → src-tauri/target/release/bundle/rpm/
 
 Runtime tools are already on Fedora Workstation: `secret-tool` (libsecret), `gtk-launch` (GTK 3) and `xdg-open`. The command buttons use [WezTerm](https://wezfurlong.org/wezterm/).
 
-## Configuration
+## First steps
 
-```bash
-mkdir -p ~/.config/nexus
-# Easiest: the gear next to the clock opens the settings panel. By hand:
-cp config.example.toml ~/.config/nexus/config.toml   # then edit it
-scripts/setup-secrets.sh                              # masked prompts, stored in the keyring
-scripts/check-secrets.sh                              # one test call per service: OK / ERREUR
-```
+No file to edit: everything is set up in the settings panel. It opens by itself the first time, and later from the sliders button next to the clock. The app is in French, so the buttons below are quoted as they appear.
 
-[`config.example.toml`](config.example.toml) documents every key. Config changes apply the next time the dashboard opens; changing `[[apps]]` needs a restart of NEXUS. The blurred wallpaper follows your GNOME wallpaper.
+![Settings panel on first start: every service is off](docs/settings.png)
 
-Secrets are stored with the attributes `service nexus key <name>`. To read one yourself, use `secret-tool lookup service nexus key notion_token`.
+1. Click **Ajouter** (Add) next to a card you want.
+2. Fill in what it asks for. A button opens the right website when an account is needed.
+3. Click **Enregistrer et tester** (Save and test). The result shows at the bottom of the panel.
+
+Start with the weather: type your city and pick it in the list, or click **Utiliser ma position** to use the location service of GNOME. Done.
+
+| Card | What you need | Effort |
+|---|---|---|
+| Weather | Nothing, just your city | Seconds |
+| Apps, commands | Nothing. Commands open in [WezTerm](https://wezfurlong.org/wezterm/) | Seconds |
+| Mail (IMAP) | Your mail server, address and password | Easy |
+| Notion | A free integration token | A few steps |
+| Transport (Lyon TCL) | A free data.grandlyon.com account | A few steps |
+| Mail (Gmail) | Your own Google Cloud project | The longest one |
+
+Passwords and tokens go straight to the GNOME keyring. The panel can replace them but never shows them again.
 
 ### Notion
 
-1. Create an internal integration at <https://www.notion.so/profile/integrations> and copy its token. Store it with `scripts/setup-secrets.sh notion_token`.
-2. On each database, open the **•••** menu, then **Connections**, and add your integration.
-3. Under `[notion.tasks]` in the config, put the database id (the 32 hex characters in its URL) and your property names. They are case-sensitive.
-4. Optional `[notion.health]`: the average of a number or formula property over the last 7 days.
+1. Create an internal integration at <https://www.notion.so/profile/integrations> and copy its token into **Jeton de l'intégration**.
+2. In Notion, open your tasks database, then **•••** → **Connections**, and add your integration.
+3. Paste the link of the database, and check that the property names match yours. They are case-sensitive.
+4. Optional, **Santé**: the average of a number or formula property over the last 7 days.
 
 ### Gmail
 
+Google requires each user to create their own access for an app like this one. You only do it once.
+
 1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable the **Gmail API**.
 2. Set up the OAuth consent screen as an *External* app in testing mode, and add your address as a test user.
-3. Create an OAuth client of type **Desktop app**.
-4. Store the client id and secret with `scripts/setup-secrets.sh gmail_client_id gmail_client_secret`.
-5. Run `scripts/gmail-auth.py` once. It opens your browser, asks for read-only access, and stores the refresh token in the keyring.
-6. In the config, set the label names of your "urgent" and "to do" mail.
+3. Create an OAuth client of type **Desktop app**, and copy its id and secret into the panel.
+4. Click **Autoriser dans le navigateur**. NEXUS asks for read-only access.
+5. Enter the names of the Gmail labels that hold your urgent mail and your mail to deal with.
 
-### IMAP
+### Other mail (IMAP)
 
-Add a `[[mail]]` box with `kind = "imap"`, the host, the port (993 for implicit TLS) and the folder names. Credentials go in the keyring as `<secret_prefix>_user` and `<secret_prefix>_password`. NEXUS opens folders read-only and never marks mail as read.
+Click **+ Autre boîte mail (IMAP)**, then enter the server, the port (993 in most cases) and the folder names. Save your address and password in the same block. NEXUS opens folders read-only and never marks mail as read. Some providers require an app password instead of your usual one.
 
 ### Public transport (Lyon TCL)
 
-1. Create a free account on [data.grandlyon.com](https://data.grandlyon.com/).
-2. Request access to the dataset **"Prochains passages du réseau TCL"**.
-3. Store your account with `scripts/setup-secrets.sh grandlyon_user grandlyon_password`.
-4. Find your stop ids, one per direction, in [`tcl_sytral.tclarret`](https://data.grandlyon.com/fr/datapusher/ws/rdata/tcl_sytral.tclarret/all.json).
-
-### Weather
-
-Open-Meteo needs no account. Set `latitude`, `longitude` and a place name under `[weather]`.
+1. Create a free account on [data.grandlyon.com](https://data.grandlyon.com/) and request access to **"Prochains passages du réseau TCL"**.
+2. Save your account in the panel.
+3. Find your stop ids, one per direction, in [this list](https://data.grandlyon.com/fr/datapusher/ws/rdata/tcl_sytral.tclarret/all.json), and enter them separated by commas.
 
 ### Claude usage
 
 The card reads the token Claude Code already stores in `~/.claude/.credentials.json` and never modifies it. It relies on an **undocumented** endpoint, so it may break; it then shows "Indisponible". The card is hidden when Claude Code is not installed.
+
+## Advanced: the config file
+
+The panel writes `~/.config/nexus/config.toml`, keeps your comments, and saves the previous version as `config.toml.bak`. You can also edit the file by hand: [`config.example.toml`](config.example.toml) documents every key, including the ones the panel does not show (shortcut, logo, wallpaper blur, exact weather position, Android relay). Changes apply the next time the dashboard opens, except `[[apps]]`, which needs a restart of NEXUS.
+
+From a clone of this repository, `scripts/setup-secrets.sh` stores the secrets from a terminal and `scripts/check-secrets.sh` tests each service. Secrets use the attributes `service nexus key <name>`.
 
 ## Real blur with Blur My Shell
 
@@ -120,8 +133,6 @@ Wayland does not let an app blur what is behind its window, so by default NEXUS 
 
 ## Extending
 
-- **Add an app**: add an `[[apps]]` entry with `desktop` set to the `.desktop` file name without extension (`ls /usr/share/applications ~/.local/share/applications`).
-- **Add a command**: add a `[[commands]]` entry with `label`, `subtitle`, `command`, and optionally `cwd`, `requires_path` and `subtitle_unavailable`.
 - **Add a transport network**: in `src-tauri/src/transport.rs`, write a `fetch_<provider>` function that returns `Vec<Departure>` and add it to the `match` in `fetch`. Then set `provider = "<name>"` in the config.
 - **Add a mail provider**: add a variant to `MailKind` in `src-tauri/src/config.rs` and handle it in `src-tauri/src/mail.rs`.
 
@@ -211,9 +222,9 @@ cargo test --manifest-path src-tauri/Cargo.toml
 ## Troubleshooting
 
 - **Blank or invisible window** (some GPU drivers): start NEXUS with `WEBKIT_DISABLE_DMABUF_RENDERER=1 nexus`.
-- **A card says "indisponible"**: run `scripts/check-secrets.sh`, and start NEXUS from a terminal to see the error.
+- **A card says "indisponible"**: open the settings and click **Enregistrer et tester** on that service to see the error.
 - **Keyring locked**: if you log in automatically, GNOME may not unlock the keyring, and cards that need secrets fail until you unlock it. Use the same password for the session and the keyring, or unlock it in Passwords and Keys (Seahorse).
-- **App greyed out in the launcher**: its `.desktop` file was not found. NEXUS logs the name it looked for.
+- **App greyed out in the launcher**: it is not installed. Pick another one in the settings, **Applis** tab.
 - **NEXUS shows in Alt+Tab**: GNOME on Wayland may ignore the "skip taskbar" hint.
 
 ## Uninstall

@@ -154,6 +154,12 @@ fn apply(text: &str, sections: &Map<String, Json>) -> Result<String, String> {
     Ok(out)
 }
 
+/// No config file yet: the page opens the settings by itself.
+#[tauri::command]
+pub fn first_run() -> bool {
+    !config::dir().join("config.toml").exists()
+}
+
 #[tauri::command]
 pub fn settings_load() -> Result<Json, String> {
     to_json(&read(&config::dir().join("config.toml"))?)

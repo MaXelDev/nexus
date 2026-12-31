@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-- Settings panel (gear next to the clock): connect and test weather, transport, Notion and mail, choose the app tiles and edit the command buttons without touching `config.toml` by hand. Your comments in the file are kept, and the previous version is saved as `config.toml.bak`. Secrets go straight to the GNOME keyring and are never shown again.
+- First start: the dashboard opens on empty settings with a short welcome, and each service explains its steps and links to the right website. The weather only asks for your city, or uses the GNOME location service when you click the button.
+- The command card is hidden when there is no command.
+- Settings panel (sliders button next to the clock): connect and test weather, transport, Notion and mail, choose the app tiles and edit the command buttons without touching `config.toml` by hand. Your comments in the file are kept, and the previous version is saved as `config.toml.bak`. Secrets go straight to the GNOME keyring and are never shown again.
 
 ## [1.2.2] — 2026-12-29
 

@@ -3,6 +3,7 @@
 mod claude_usage;
 mod commands;
 mod config;
+mod locate;
 mod http;
 mod launcher;
 mod mail;
@@ -217,8 +218,8 @@ fn main() {
             }
         }))
         .invoke_handler(tauri::generate_handler![hide, appearance, apps, launch_app, command_states, run_command, weather, departures, notion, mails, open_url, claude_usage, pair, take_pair_request,
-            settings::settings_load, settings::settings_save, settings::secrets_present, settings::secret_set,
-            settings::service_test, settings::find_place, settings::installed_apps, settings::gmail_connect])
+            settings::first_run, settings::settings_load, settings::settings_save, settings::secrets_present, settings::secret_set,
+            settings::service_test, settings::find_place, settings::installed_apps, settings::gmail_connect, locate::locate])
         .setup(|app| {
             watch_mounts(app.handle());
             shortcut::ensure(&config::load().shortcut, &config::dir().join("shortcut-created"));
