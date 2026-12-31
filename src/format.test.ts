@@ -47,6 +47,9 @@ test("tramRows groups by line+direction, keeps the next two, drops past ones", (
     { line: "T4", dest: "Feyzin", next: "9 min", after: "" },
   ]);
   assert.equal(tramRows([{ line: "T1", direction: "X", at: "2026-11-15 17:35:00" }], now)[0].next, "17h35");
+  // A zone in the date (Transitous), and only the first lines to leave.
+  const big = ["C", "B", "A"].map((line, i) => ({ line, direction: "X", at: new Date(now + (i + 1) * 300_000).toISOString() }));
+  assert.deepEqual(tramRows(big, now, 2).map((r) => `${r.line} ${r.next}`), ["B 10 min", "C 5 min"]);
 });
 
 test("resetText switches from countdown to weekday after 24 h", () => {

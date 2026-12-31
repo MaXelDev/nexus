@@ -65,6 +65,13 @@ place = "Lyon"
 # account must have requested access to the "Prochains passages" dataset).
 # Stop ids: https://data.grandlyon.com/fr/datapusher/ws/rdata/tcl_sytral.tclarret/all.json
 # (one id per direction). Another network = a new provider in src-tauri/src/transport.rs.
+# provider "transitous" = many cities, no account; the settings panel finds the stop id for you.
+# [transport]
+# provider = "transitous"
+# stop_name = "Homme de Fer"
+# stop_id = "fr-…"
+#
+# Lyon, real time:
 # [transport]
 # provider = "tcl"
 # stop_name = "Bellecour"
@@ -79,9 +86,9 @@ place = "Lyon"
 [notion.tasks]
 database = "00000000000000000000000000000000"
 title = "Name"         # title property
-subject = "Subject"    # select
+subject = "Subject"    # select (optional, exam_value too)
 date = "Due"           # date
-status = "Status"      # status
+status = "Status"      # status, select or checkbox (optional)
 done_value = "Done"    # status value meaning done (shown struck through)
 exam_value = "Exam"    # subject value marking an exam (next exam = its title + countdown)
 

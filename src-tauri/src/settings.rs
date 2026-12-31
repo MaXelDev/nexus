@@ -222,7 +222,7 @@ pub async fn service_test(service: String, index: usize, today: String, since: S
             "weather" => weather::fetch(cfg.weather.as_ref().ok_or_else(off)?).map(|_| "Météo reçue".into()),
             "transport" => transport::fetch(cfg.transport.as_ref().ok_or_else(off)?).map(|b| format!("{} passages reçus", b.len())),
             "notion" => notion::fetch(cfg.notion.as_ref().ok_or_else(off)?, &today, &since).map(|_| "Bases Notion lues".into()),
-            "mail" => mail::fetch(cfg.mail.get(index).ok_or_else(off)?).map(|m| format!("Connecté, {} mails", m.len())),
+            "mail" => mail::fetch(cfg.mail.get(index).ok_or_else(off)?).map(|m| format!("Connecté, {} mails trouvés", m.len())),
             _ => Err("service inconnu".into()),
         }
     })
@@ -267,6 +267,26 @@ pub async fn find_place(name: String) -> Result<Vec<Place>, String> {
 #[tauri::command]
 pub fn installed_apps() -> Vec<launcher::Installed> {
     launcher::installed()
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn find_stops(provider: String, name: String) -> Result<Vec<transport::Stop>, String> {
+    blocking(move || transport::find_stops(&provider, &name)).await
+}
+
+#[tauri::command]
+pub async fn notion_databases() -> Result<Vec<notion::Database>, String> {
+    blocking(notion::databases).await
+}
+
+#[tauri::command]
+pub async fn mail_folders(host: String, port: u16, prefix: String) -> Result<Vec<mail::Folder>, String> {
+    check_key(&format!("{prefix}_user"))?;
+    blocking(move || mail::folders(&host, port, &prefix)).await
 }
 
 /// Google consent in the browser, then the refresh token lands in the keyring. Same script as the
@@ -338,7 +358,7 @@ mod tests {
             &obj(json!({ "apps": [], "weather": null, "notion": { "tasks": { "database": "x", "title": "a", "subject": "b", "date": "c", "status": "d", "done_value": "e", "exam_value": "f" } } }))).unwrap();
         let c: config::Config = toml::from_str(&out).unwrap();
         assert!(c.apps.is_empty() && c.weather.is_none() && c.notion.is_some() && !out.contains("[notion]\n"));
-        assert_eq!(to_json("").unwrap()["apps"].as_array().unwrap().len(), 9);
+        assert_eq!(to_json("").unwrap()["apps"].as_array().unwrap().len(), toml::from_str::<config::Config>("").unwrap().apps.len());
         let back = apply(&out, &obj(json!({ "apps": [{ "name": "A", "desktop": "a" }] }))).unwrap();
         assert_eq!(to_json(&back).unwrap()["apps"].as_array().unwrap().len(), 1);
     }

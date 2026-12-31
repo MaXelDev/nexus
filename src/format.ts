@@ -43,7 +43,8 @@ export function wmo(code: number, day: boolean): [string, WxIcon] {
 }
 
 /** Group departures by line + direction, keep the next two, as "N min" (or "17h35" beyond an hour). */
-export function tramRows(deps: Dep[], now = Date.now()) {
+/** `max`: at a big station, keep only the lines leaving first. */
+export function tramRows(deps: Dep[], now = Date.now(), max = Infinity) {
   const fmt = (t: number) => {
     const m = Math.floor((t - now) / 60000);
     const d = new Date(t);
@@ -57,6 +58,8 @@ export function tramRows(deps: Dep[], now = Date.now()) {
     groups.set(k, [...(groups.get(k) ?? []), t]);
   }
   return [...groups]
+    .sort(([, a], [, b]) => Math.min(...a) - Math.min(...b))
+    .slice(0, max)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([k, ts]) => {
       ts.sort((a, b) => a - b);

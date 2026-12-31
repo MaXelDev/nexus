@@ -22,7 +22,7 @@ fn app_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-fn desktop_file(id: &str) -> Option<PathBuf> {
+pub fn desktop_file(id: &str) -> Option<PathBuf> {
     app_dirs().into_iter().map(|d| d.join(format!("{id}.desktop"))).find(|p| p.is_file())
 }
 

@@ -8,6 +8,10 @@ import { ICON, svg } from "./icons";
 type Obj = Record<string, any>;
 type Installed = { id: string; name: string };
 type Place = { name: string; detail: string; latitude: number; longitude: number };
+type Stop = { name: string; detail: string; id: string; ids: number[] };
+type Prop = { name: string; kind: string; options: string[] };
+type Base = { id: string; title: string; props: Prop[] };
+type Folder = { id: string; name: string };
 type Kind = "text" | "id" | "number" | "list" | "numbers";
 type Field = [key: string, label: string, kind?: Kind, hint?: string];
 
@@ -22,6 +26,9 @@ let dirty = new Set<string>(); // top-level sections changed since the last save
 let installed: Installed[] = [];
 let present: Record<string, boolean> = {};
 let places: Place[] = [];
+let stops: Stop[] = [];
+let bases: Base[] | null = null; // Notion databases, once loaded
+let folders: Record<string, Folder[]> = {}; // IMAP folders by secret prefix, once loaded
 let status = "";
 let failed = false;
 let confirmClose = false;
@@ -61,6 +68,14 @@ const inputs = (base: string, fields: Field[]) => `<div class="st-fields">${fiel
 const btn = (act: string, label: string, arg: string | number = "", cls = "") =>
   `<button class="nx-pill nx-btn st-btn ${cls}" type="button" data-act="${act}" data-arg="${esc(arg)}">${label}</button>`;
 
+/** A drop-down writing `path`. The saved value stays in the list even when it is not offered any more. */
+function pick(path: string, label: string, options: [value: string, label: string][], none = "") {
+  const now = String(get(path) ?? "");
+  const all: typeof options = [...(none || !now ? [["", none || "Choisir…"] as [string, string]] : []), ...options];
+  if (!all.some(([v]) => v === now)) all.push([now, now]);
+  return `<label class="st-field"><span>${label}</span><select class="nx-pill" data-pick="${path}">${all.map(([v, l]) => `<option value="${esc(v)}"${v === now ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+}
+
 const secret = (key: string, label: string) => `
   <div class="st-field"><span><span class="dot ${present[key] ? "ok" : "off"}"></span>${label} · ${present[key] ? "enregistré" : "absent"}</span>
     <div class="st-line"><input class="nx-pill" type="password" data-secret="${esc(key)}" aria-label="${esc(label)}" placeholder="${present[key] ? "Remplacer…" : "Coller ici"}" autocomplete="off">
@@ -68,6 +83,7 @@ const secret = (key: string, label: string) => `
 
 // ---------- pages ----------
 
+const GMAIL = "imap.gmail.com";
 const TASKS: Field[] = [
   ["database", "Base des tâches (lien ou identifiant)", "id", "https://www.notion.so/…"],
   ["title", "Propriété du titre"], ["subject", "Propriété de la matière"], ["date", "Propriété de la date"],
@@ -81,50 +97,110 @@ const HEALTH: Field[] = [
 /** New sections start empty, except for generic names that are only a starting point. */
 const NEW: Record<string, () => Obj> = {
   weather: () => ({}),
-  transport: () => ({ provider: "tcl", stop_name: "", stop_ids: [], lines: [] }),
-  notion: () => ({ tasks: { database: "", title: "Name", subject: "Subject", date: "Due", status: "Status", done_value: "Done", exam_value: "Exam" } }),
-  "notion.health": () => ({ database: "", score: "Score", date: "Date", filter_property: "Status", filter_value: "Filled" }),
-  gmail: () => ({ name: "Gmail", label: "Gmail", kind: "gmail", urgent: "Urgent", todo: "To do" }),
-  imap: () => ({ name: "Mail", label: "", kind: "imap", host: "", port: 993, secret_prefix: "mail", urgent: "Urgent", todo: "To do" }),
+  transport: () => ({ provider: "transitous" }),
+  notion: () => ({ tasks: { database: "", title: "", subject: "", date: "", status: "", done_value: "", exam_value: "" } }),
+  "notion.health": () => ({ database: "", score: "", date: "", filter_property: "", filter_value: "" }),
+  gmail: () => ({ name: "Gmail", label: "Gmail", kind: "imap", host: GMAIL, port: 993, secret_prefix: "gmail", urgent: "", todo: "INBOX", open_url: "https://mail.google.com/" }),
+  imap: () => ({ name: "Mail", label: "", kind: "imap", host: "", port: 993, secret_prefix: "mail", urgent: "", todo: "INBOX" }),
 };
 
 /** What to do, in order, and the page where it happens. */
 const help = (steps: string, url: string, label: string) => `<p class="muted">${steps}</p><div class="st-line">${btn("link", label, url)}</div>`;
 
 const block = (title: string, on: boolean, path: string, body: () => string, test = "") => `
-  <section class="nx-pill st-block"><div class="head"><h3>${title}</h3><div class="aside st-line">
+  <section class="nx-pill st-block" data-block="${path}"><div class="head"><h3>${title}</h3><div class="aside st-line">
     ${on ? `${test}${btn("remove", "Retirer", path)}` : btn("add", "Ajouter", path)}</div></div>${on ? body() : ""}</section>`;
 const test = (service: string, index = 0) => btn("test", "Enregistrer et tester", `${service}.${index}`);
+
+const props = (base: string, kinds: string[]): [string, string][] => {
+  const id = String(get(`${base}.database`) ?? "").replace(/-/g, "");
+  return (bases?.find((b) => b.id === id)?.props ?? []).filter((p) => kinds.includes(p.kind)).map((p) => [p.name, p.name]);
+};
+const values = (base: string, prop: string): [string, string][] => {
+  const id = String(get(`${base}.database`) ?? "").replace(/-/g, "");
+  return (bases?.find((b) => b.id === id)?.props.find((p) => p.name === get(`${base}.${prop}`))?.options ?? []).map((o) => [o, o]);
+};
+const base = (path: string, label: string) => pick(`${path}.database`, label, bases!.map((b) => [b.id, b.title]));
+
+function notionTasks() {
+  const t = "notion.tasks";
+  if (!bases) return get(`${t}.database`) ? inputs(t, TASKS) : "";
+  if (!bases.length) return `<p class="muted">Aucune base trouvée : ajoute l'intégration à ta base dans Notion (étape 2), puis recharge.</p>`;
+  const more = !get(`${t}.database`) ? "" : `
+    ${pick(`${t}.title`, "Nom de la tâche", props(t, ["title", "rich_text"]))}${pick(`${t}.date`, "Date", props(t, ["date"]))}
+    ${pick(`${t}.status`, "Fait ou non", props(t, ["status", "select", "checkbox"]), "Non utilisé")}
+    ${values(t, "status").length ? pick(`${t}.done_value`, "Valeur qui veut dire « fait »", values(t, "status")) : ""}
+    ${pick(`${t}.subject`, "Catégorie ou matière", props(t, ["select"]), "Non utilisée")}
+    ${values(t, "subject").length ? pick(`${t}.exam_value`, "Catégorie des examens (compte à rebours)", values(t, "subject"), "Aucune") : ""}`;
+  return `<div class="st-fields">${base(t, "Base des tâches")}${more}</div>`;
+}
+function notionHealth() {
+  const h = "notion.health";
+  if (!bases?.length) return get(`${h}.database`) ? inputs(h, HEALTH) : `<p class="muted">Charge d'abord tes bases.</p>`;
+  return `<div class="st-fields">${base(h, "Base du bilan")}${!get(`${h}.database`) ? "" : `
+    ${pick(`${h}.score`, "Score", props(h, ["number", "formula"]))}${pick(`${h}.date`, "Date", props(h, ["date"]))}
+    ${pick(`${h}.filter_property`, "Colonne à filtrer", props(h, ["select"]))}${pick(`${h}.filter_value`, "Valeur à garder", values(h, "filter_property"))}`}</div>`;
+}
+/** Sensible columns for a database just picked, so that most people have nothing else to choose. */
+function guess() {
+  const t = "notion.tasks";
+  const first = (...kinds: string[]) => kinds.map((k) => props(t, [k])[0]?.[0]).find(Boolean) ?? "";
+  set(`${t}.title`, first("title")); set(`${t}.date`, first("date")); set(`${t}.status`, first("status", "checkbox"));
+  set(`${t}.subject`, ""); set(`${t}.exam_value`, "");
+  guessDone();
+}
+function guessDone() {
+  const done = values("notion.tasks", "status").map(([v]) => v);
+  set("notion.tasks.done_value", done.find((v) => /termin|fait|done|complet/i.test(v)) ?? "");
+}
+
+function transport() {
+  const tcl = (draft.transport.provider ?? "tcl") === "tcl";
+  const chosen = draft.transport.stop_id || draft.transport.stop_ids?.length;
+  return `
+    ${pick("transport.provider", "Réseau", [["transitous", "Toutes les villes : horaires, sans compte"], ["tcl", "Lyon (TCL) : temps réel, avec un compte gratuit"]])}
+    ${tcl ? help("1. Crée un compte gratuit. 2. Demande l'accès aux « Prochains passages du réseau TCL ». 3. Colle ton compte ici.", "https://data.grandlyon.com/", "Ouvrir data.grandlyon.com") + secret("grandlyon_user", "Compte data.grandlyon.com") + secret("grandlyon_password", "Mot de passe") : ""}
+    <div class="st-field"><span>${chosen ? `Arrêt choisi : ${esc(draft.transport.stop_name || "sans nom")}. En chercher un autre` : "Chercher un arrêt"}</span><div class="st-line"><input class="nx-pill" id="st-stop" placeholder="${tcl ? "Nom de l'arrêt" : "Nom de l'arrêt et ville"}" aria-label="Arrêt">${btn("stop", "Chercher")}</div></div>
+    ${stops.map((p, i) => btn("stopat", `${esc(p.name)} <span class="muted">${esc(p.detail)}</span>`, i)).join("")}
+    ${chosen ? inputs("transport", [["stop_name", "Nom affiché"], ["lines", "Lignes à garder (vide = toutes)", "list", "T1, T4"]]) : ""}
+    ${tcl ? "" : `<div class="st-line">${btn("link", "Données : Transitous et OpenStreetMap", "https://transitous.org/sources/")}</div>`}`;
+}
+
+function mailbox(b: Obj, i: number) {
+  const at = `mail.${i}`;
+  const names: Field[] = [["name", "Nom de l'onglet"], ["label", "Légende"]];
+  if (b.kind === "gmail") return `${inputs(at, [...names, ["urgent", "Libellé urgent"], ["todo", "Libellé à traiter"]])}
+    ${secret("gmail_client_id", "Client OAuth : identifiant")}${secret("gmail_client_secret", "Client OAuth : secret")}
+    <div class="st-line"><span class="muted"><span class="dot ${present.gmail_refresh_token ? "ok" : "off"}"></span> Autorisation Google : ${present.gmail_refresh_token ? "donnée" : "à donner"}</span>${btn("gmail", "Autoriser dans le navigateur")}</div>`;
+  const p = String(b.secret_prefix ?? "");
+  const google = b.host === GMAIL;
+  const list = folders[p]?.map((f): [string, string] => [f.id, f.name]);
+  return `
+    ${google ? help("1. Active la validation en deux étapes de ton compte Google. 2. Crée un mot de passe d'application nommé NEXUS. 3. Colle ici ton adresse, puis ce mot de passe (pas celui de ton compte).", "https://myaccount.google.com/apppasswords", "Créer le mot de passe d'application")
+      : inputs(at, [["host", "Serveur IMAP", "text", "imap.example.org"], ["port", "Port (TLS)", "number"], ["open_url", "Webmail ouvert au clic", "text", "https://…"], ["secret_prefix", "Préfixe dans le trousseau"]])}
+    ${p ? secret(`${p}_user`, google ? "Adresse Gmail" : "Identifiant") + secret(`${p}_password`, google ? "Mot de passe d'application" : "Mot de passe") : ""}
+    ${inputs(at, names)}
+    ${list ? `<div class="st-fields">${pick(`${at}.todo`, "Mails à afficher", list, "Aucun")}${pick(`${at}.urgent`, "Mails urgents (facultatif)", list, "Aucun")}</div>`
+      : `${inputs(at, [["todo", "Dossier à afficher", "text", "INBOX"], ["urgent", "Dossier urgent (facultatif)"]])}${p && present[`${p}_password`] ? `<div class="st-line">${btn("folders", "Choisir dans mes dossiers", i)}</div>` : ""}`}`;
+}
 
 function services() {
   const boxes = (draft.mail ?? []) as Obj[];
   return [
     fresh ? `<section class="nx-pill st-block"><h3>Bienvenue dans NEXUS</h3>
-      <p class="muted">Clique sur « Ajouter » à côté de ce que tu veux voir, puis sur « Enregistrer et tester ». Tout est facultatif, et le bouton de réglages à côté de l'heure ramène ici quand tu veux. Le plus simple pour commencer : la météo, sans compte.</p></section>` : "",
+      <p class="muted">Clique sur « Ajouter » à côté de ce que tu veux voir, puis sur « Enregistrer et tester ». Tout est facultatif, et le bouton de réglages à côté de l'heure ramène ici quand tu veux. La météo et les transports marchent sans compte.</p></section>` : "",
     block("Météo", !!draft.weather, "weather", () => `
       <div class="st-field"><span>Chercher une ville</span><div class="st-line"><input class="nx-pill" id="st-city" placeholder="Nom de ta ville" aria-label="Ville">${btn("city", "Chercher")}${btn("locate", "Utiliser ma position")}</div></div>
       ${places.map((p, i) => btn("place", `${esc(p.name)} <span class="muted">${esc(p.detail)}</span>`, i)).join("")}
       ${draft.weather.latitude == null ? "" : inputs("weather", [["place", "Nom affiché"]])}`, test("weather")),
-    block("Transports (TCL, Lyon)", !!draft.transport, "transport", () => `
-      ${help("1. Crée un compte gratuit. 2. Demande l'accès aux « Prochains passages du réseau TCL ». 3. Colle ici ton compte et les identifiants de ton arrêt.", "https://data.grandlyon.com/", "Ouvrir data.grandlyon.com")}
-      ${inputs("transport", [["stop_name", "Nom de l'arrêt"], ["stop_ids", "Identifiants d'arrêt", "numbers", "12345, 12346"], ["lines", "Lignes (vide = toutes)", "list", "T1, T4"]])}
-      ${secret("grandlyon_user", "Compte data.grandlyon.com")}${secret("grandlyon_password", "Mot de passe")}`, test("transport")),
+    block("Transports", !!draft.transport, "transport", transport, test("transport")),
     block("Notion", !!draft.notion, "notion", () => `
-      ${help("1. Crée une intégration interne et colle son jeton ici. 2. Dans Notion, sur ta base : menu •••, puis Connexions, puis ajoute l'intégration. 3. Colle le lien de la base et vérifie le nom de ses propriétés (majuscules comprises).", "https://www.notion.so/profile/integrations", "Ouvrir les intégrations Notion")}
-      ${secret("notion_token", "Jeton de l'intégration")}${inputs("notion.tasks", TASKS)}
-      ${block("Santé (facultatif)", !!draft.notion.health, "notion.health", () => inputs("notion.health", HEALTH))}`, test("notion")),
-    ...boxes.map((b, i) => block(`Mail · ${esc(b.name ?? "")}`, true, `mail.${i}`, () => {
-      const p = String(b.secret_prefix ?? "");
-      return `${inputs(`mail.${i}`, [["name", "Nom de l'onglet"], ["label", "Légende"],
-        ["urgent", b.kind === "gmail" ? "Libellé urgent" : "Dossier urgent"], ["todo", b.kind === "gmail" ? "Libellé à traiter" : "Dossier à traiter"],
-        ...(b.kind === "gmail" ? [] : [["host", "Serveur IMAP", "text", "imap.example.org"], ["port", "Port (TLS)", "number"],
-          ["open_url", "Webmail ouvert au clic", "text", "https://…"], ["secret_prefix", "Préfixe dans le trousseau"]] as Field[])])}
-      ${b.kind === "gmail"
-        ? `${help("1. Crée un projet Google Cloud et active l'API Gmail. 2. Écran de consentement « Externe », avec ton adresse en utilisateur test. 3. Crée un client OAuth « Application de bureau » et colle ses deux codes ici. 4. Autorise dans le navigateur.", "https://console.cloud.google.com/apis/library/gmail.googleapis.com", "Ouvrir Google Cloud")}
-           ${secret("gmail_client_id", "Client OAuth : identifiant")}${secret("gmail_client_secret", "Client OAuth : secret")}
-           <div class="st-line"><span class="muted"><span class="dot ${present.gmail_refresh_token ? "ok" : "off"}"></span> Autorisation Google : ${present.gmail_refresh_token ? "donnée" : "à donner"}</span>${btn("gmail", "Autoriser dans le navigateur")}</div>`
-        : p ? secret(`${p}_user`, "Identifiant") + secret(`${p}_password`, "Mot de passe") : ""}`;
-    }, test("mail", i))),
+      ${help("1. Crée une intégration interne et colle son jeton ici. 2. Dans Notion, sur ta base : menu •••, puis Connexions, puis ajoute l'intégration. 3. Charge tes bases et choisis la bonne.", "https://www.notion.so/profile/integrations", "Ouvrir les intégrations Notion")}
+      ${secret("notion_token", "Jeton de l'intégration")}
+      ${present.notion_token ? `<div class="st-line">${btn("bases", bases ? "Recharger mes bases" : "Charger mes bases")}</div>` : ""}
+      ${notionTasks()}
+      ${block("Santé (facultatif)", !!draft.notion.health, "notion.health", notionHealth)}`, test("notion")),
+    ...boxes.map((b, i) => block(`Mail · ${esc(b.name ?? "")}`, true, `mail.${i}`, () => mailbox(b, i), test("mail", i))),
     `<div class="st-line">${btn("add", "+ Boîte Gmail", "gmail")}${btn("add", "+ Autre boîte mail (IMAP)", "imap")}</div>`,
   ].join("");
 }
@@ -150,7 +226,7 @@ function apps() {
 
 function commands() {
   const list = (draft.commands ?? []) as Obj[];
-  return `<p class="muted">Chaque bouton ouvre WezTerm et lance la commande dans ton shell (alias compris).</p>` + list.map((c, i) => `
+  return `<p class="muted">Chaque bouton ouvre ton terminal et lance la commande dans ton shell (alias compris).</p>` + list.map((c, i) => `
     <section class="nx-pill st-block"><div class="head"><h3>${esc(c.label || "Nouvelle commande")}</h3>${moves("commands", i, list.length)}</div>
     ${inputs(`commands.${i}`, [["label", "Nom"], ["subtitle", "Sous-titre"], ["command", "Commande", "text", "sudo dnf upgrade"], ["cwd", "Dossier de départ", "text", "~"],
       ["requires_path", "Actif seulement si ce chemin existe"], ["subtitle_unavailable", "Sous-titre si absent"]])}</section>`).join("") + btn("new", "+ Ajouter une commande", "commands");
@@ -178,7 +254,10 @@ async function refreshSecrets() {
 
 async function save() {
   if (draft.weather && (draft.weather.latitude == null || draft.weather.longitude == null)) throw "Météo : cherche ta ville, puis choisis-la dans la liste.";
-  if (draft.notion && !draft.notion.tasks?.database) throw "Notion : colle le lien de ta base des tâches.";
+  const { notion, transport } = draft;
+  if (transport && !transport.stop_id && !transport.stop_ids?.length) throw "Transports : cherche ton arrêt, puis choisis-le dans la liste.";
+  if (notion && !(notion.tasks?.database && notion.tasks.title && notion.tasks.date)) throw "Notion : choisis ta base des tâches, avec un nom et une date.";
+  if (notion?.health && !["database", "score", "date", "filter_property", "filter_value"].every((k) => notion.health[k])) throw "Notion, santé : il manque une colonne.";
   if (dirty.size) {
     const sections = Object.fromEntries([...dirty].map((k) => [k, draft[k] ?? null]));
     draft = await invoke<Obj>("settings_save", { sections });
@@ -201,9 +280,12 @@ const ACTIONS: Record<string, (arg: string) => unknown> = {
       const box = NEW[arg]();
       // Two boxes with the same prefix would overwrite each other's password.
       for (let n = 2; box.secret_prefix && boxes.some((b) => b.secret_prefix === box.secret_prefix); n++) box.secret_prefix = `mail${n}`;
-      set(`mail.${boxes.length}`, box);
+      added = `mail.${boxes.length}`;
+      set(added, box);
+    } else {
+      added = arg;
+      set(arg, NEW[arg]());
     }
-    else set(arg, NEW[arg]());
   },
   new(list) { set(`${list}.${(draft[list] ??= []).length}`, list === "apps" ? { name: "", desktop: "" } : { label: "", command: "" }); },
   remove(arg) {
@@ -236,13 +318,42 @@ const ACTIONS: Record<string, (arg: string) => unknown> = {
     places = [];
     say("");
   },
+  async stop() {
+    const name = panel.querySelector<HTMLInputElement>("#st-stop")!.value.trim();
+    if (!name) return;
+    say("Recherche de l'arrêt…");
+    stops = await invoke<Stop[]>("find_stops", { provider: draft.transport.provider ?? "tcl", name });
+    say(stops.length ? "Choisis le bon arrêt." : "Aucun arrêt trouvé.", !stops.length);
+  },
+  stopat(arg) {
+    const p = stops[Number(arg)];
+    set("transport.stop_name", p.name); set("transport.stop_id", p.id || null); set("transport.stop_ids", p.ids.length ? p.ids : null);
+    set("transport.lines", []);
+    stops = [];
+    say("");
+  },
+  async bases() {
+    say("Lecture de tes bases…");
+    bases = await invoke<Base[]>("notion_databases");
+    say(bases.length ? "Choisis ta base." : "Aucune base partagée avec l'intégration.", !bases.length);
+  },
+  async folders(arg) {
+    const b = draft.mail[Number(arg)];
+    say("Connexion à la boîte…");
+    folders[b.secret_prefix] = await invoke<Folder[]>("mail_folders", { host: b.host, port: b.port ?? 993, prefix: b.secret_prefix });
+    say("Boîte connectée : choisis les dossiers à afficher.");
+  },
   async secret(key) {
     const el = [...panel.querySelectorAll<HTMLInputElement>("[data-secret]")].find((x) => x.dataset.secret === key)!;
     const value = el.value;
     el.value = "";
     await invoke("secret_set", { key, value });
     await refreshSecrets();
-    say("Secret enregistré dans le trousseau.");
+    say("Enregistré dans le trousseau.");
+    // The last secret of a service is in: go on by itself.
+    if (key === "notion_token") await ACTIONS.bases("");
+    const i = ((draft.mail ?? []) as Obj[]).findIndex((b) => b.kind === "imap" && key === `${b.secret_prefix}_password`);
+    if (i >= 0 && draft.mail[i].host && present[`${draft.mail[i].secret_prefix}_user`]) await ACTIONS.folders(String(i));
   },
   async link(url) {
     await invoke("open_url", { url });
@@ -267,12 +378,15 @@ const ACTIONS: Record<string, (arg: string) => unknown> = {
 };
 
 let busy = false;
+let added = ""; // block to show after an "add"
 panel.addEventListener("click", async (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
   if (!b || busy) return;
   busy = true;
   try { await ACTIONS[b.dataset.act!](b.dataset.arg!); } catch (err) { say(String(err), true); } finally { busy = false; }
-  if (settingsOpen()) render();
+  if (!settingsOpen()) return;
+  render();
+  if (b.dataset.act === "add") panel.querySelector(`[data-block="${added}"]`)?.scrollIntoView({ block: "start" });
 });
 panel.addEventListener("input", (e) => {
   const el = e.target as HTMLInputElement;
@@ -284,6 +398,14 @@ panel.addEventListener("keydown", (e) => {
 });
 panel.addEventListener("change", (e) => {
   const el = e.target as HTMLSelectElement;
+  const path = el.dataset.pick;
+  if (path) {
+    set(path, el.value);
+    if (path === "notion.tasks.database") guess();
+    if (path === "notion.tasks.status") guessDone();
+    if (path === "transport.provider") { set("transport.stop_id", null); set("transport.stop_ids", null); set("transport.stop_name", null); stops = []; }
+    return render();
+  }
   if (!el.dataset.app) return;
   const app = installed.find((x) => x.id === el.value);
   const base = `apps.${el.dataset.app}`;
@@ -313,6 +435,9 @@ export async function openSettings(first = false) {
   root.hidden = false;
   dirty.clear();
   places = [];
+  stops = [];
+  bases = null;
+  folders = {};
   confirmClose = false;
   say("");
   try {

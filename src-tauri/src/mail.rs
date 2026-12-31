@@ -45,6 +45,11 @@ pub fn fetch_all(boxes: &[MailCfg]) -> Vec<Mailbox> {
         .collect()
 }
 
+/// The labels / folders to read; an empty one is not used.
+fn groups(b: &MailCfg) -> impl Iterator<Item = (&String, bool)> {
+    [(&b.urgent, true), (&b.todo, false)].into_iter().filter(|(name, _)| !name.is_empty())
+}
+
 /// "Jane Doe <jane@x.org>" -> "Jane Doe" (falls back to the address).
 fn display_name(from: &str) -> String {
     match mailparse::addrparse(from).ok().and_then(|l| l.first().cloned()) {
@@ -88,7 +93,7 @@ fn gmail(b: &MailCfg) -> Result<Vec<Message>, String> {
             .map(String::from).ok_or_else(|| format!("libellé Gmail « {name} » introuvable"))
     };
     let mut out = Vec::new();
-    for (name, urgent) in [(&b.urgent, true), (&b.todo, false)] {
+    for (name, urgent) in groups(b) {
         let list = gmail_get(&token, &format!("{api}/messages?labelIds={}&maxResults={MAX_PER_GROUP}", id_of(name)?))?;
         for m in list["messages"].as_array().into_iter().flatten() {
             let id = m["id"].as_str().unwrap_or_default();
@@ -111,15 +116,72 @@ fn gmail(b: &MailCfg) -> Result<Vec<Message>, String> {
 
 // ---------- IMAP ----------
 
-fn imap_box(b: &MailCfg, host: &str, port: u16, prefix: &str) -> Result<Vec<Message>, String> {
+type Session = imap::Session<Box<dyn imap::ImapConnection>>;
+
+fn login(host: &str, port: u16, prefix: &str) -> Result<Session, String> {
     let user = secrets::get(&format!("{prefix}_user"))?;
-    let pass = secrets::get(&format!("{prefix}_password"))?;
+    let mut pass = secrets::get(&format!("{prefix}_password"))?;
+    if host == GMAIL_IMAP {
+        pass.retain(|c| !c.is_whitespace()); // Google shows app passwords as "abcd efgh ijkl mnop"
+    }
     let client = imap::ClientBuilder::new(host, port).mode(imap::ConnectionMode::Tls).connect()
         .map_err(|e| format!("IMAP {host} : {e}"))?;
     // Login errors carry the server's reply only, never the password.
-    let mut s = client.login(user, pass).map_err(|(e, _)| format!("connexion IMAP refusée : {e}"))?;
+    client.login(user, pass).map_err(|(e, _)| format!("connexion IMAP refusée : {e}"))
+}
+
+#[derive(Serialize)]
+pub struct Folder {
+    /// Name to send back to the server.
+    id: String,
+    name: String,
+}
+
+/// Folders of a box, for the settings panel.
+pub fn folders(host: &str, port: u16, prefix: &str) -> Result<Vec<Folder>, String> {
+    let mut s = login(host, port, prefix)?;
+    let names = s.list(Some(""), Some("*")).map_err(|e| e.to_string())?;
+    let out = names.iter()
+        // The `imap` crate does not re-export the attribute type.
+        .filter(|n| !n.attributes().iter().any(|a| format!("{a:?}") == "NoSelect"))
+        .map(|n| Folder { id: n.name().into(), name: utf7(n.name()) })
+        .collect();
+    let _ = s.logout();
+    Ok(out)
+}
+
+/// IMAP folder names are in "modified UTF-7": "&AMA- traiter" -> "À traiter". Unreadable parts are kept as they are.
+fn utf7(s: &str) -> String {
+    use base64::{alphabet, engine::{general_purpose::{GeneralPurpose, NO_PAD}, Engine}};
+    let b64 = GeneralPurpose::new(&alphabet::IMAP_MUTF7, NO_PAD);
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some((before, after)) = rest.split_once('&') {
+        out.push_str(before);
+        let Some((code, next)) = after.split_once('-') else {
+            out.push('&');
+            rest = after;
+            continue;
+        };
+        let decoded = b64.decode(code).ok().and_then(|b| {
+            String::from_utf16(&b.chunks(2).map(|c| u16::from_be_bytes([c[0], *c.get(1).unwrap_or(&0)])).collect::<Vec<_>>()).ok()
+        });
+        match decoded {
+            _ if code.is_empty() => out.push('&'), // "&-" is a plain &
+            Some(d) => out.push_str(&d),
+            None => out.push_str(&format!("&{code}-")),
+        }
+        rest = next;
+    }
+    out + rest
+}
+
+const GMAIL_IMAP: &str = "imap.gmail.com";
+
+fn imap_box(b: &MailCfg, host: &str, port: u16, prefix: &str) -> Result<Vec<Message>, String> {
+    let mut s = login(host, port, prefix)?;
     let mut out = Vec::new();
-    for (folder, urgent) in [(&b.urgent, true), (&b.todo, false)] {
+    for (folder, urgent) in groups(b) {
         let mb = s.examine(folder).map_err(|e| format!("dossier « {folder} » : {e}"))?;
         if mb.exists == 0 {
             continue;
@@ -151,6 +213,14 @@ mod tests {
         assert_eq!(display_name("Scolarité INSA <scol@example.org>"), "Scolarité INSA");
         assert_eq!(display_name("\"Doe, Jane\" <j@x.org>"), "Doe, Jane");
         assert_eq!(display_name("j@x.org"), "j@x.org");
+    }
+
+    #[test]
+    fn folder_names() {
+        assert_eq!(utf7("&AMA- traiter"), "À traiter");
+        assert_eq!(utf7("R&-D/[Gmail]/Messages envoy&AOk-s"), "R&D/[Gmail]/Messages envoyés");
+        assert_eq!(utf7("INBOX"), "INBOX");
+        assert_eq!(utf7("a & b"), "a & b");
     }
 
     #[test]

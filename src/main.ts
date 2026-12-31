@@ -93,7 +93,7 @@ function renderCommands(d: Cmd[]) {
       <span class="label">${c.indicator == null ? "" : `<span class="dot ${c.indicator ? "ok" : "off"}"></span>`}${esc(c.label)}</span>
       <span class="muted">${esc(c.subtitle)}</span>
     </button>`).join("");
-  $("commands").innerHTML = `${head(ICON.term, "Commandes WezTerm")}<div class="cmds">${btns}</div>`;
+  $("commands").innerHTML = `${head(ICON.term, "Commandes")}<div class="cmds">${btns}</div>`;
 }
 
 // Clock: DOM built once, then only text/classes change each second (keeps the colon fade smooth).
@@ -158,10 +158,10 @@ function renderWeather(w: Slot<Weather>, b: Slot<Board>) {
   let bottom = "";
   if (typeof b === "string") bottom = `<div class="error">Passages indisponibles</div>`;
   else if (b) {
-    const rows = tramRows(b.departures).map((t) => `
+    const rows = tramRows(b.departures, Date.now(), 6).map((t) => `
       <div class="tram"><span class="line">${esc(t.line)}</span><span class="dest">${esc(t.dest)}</span>
         <span class="next">${esc(t.next)}</span><span class="after">${esc(t.after)}</span></div>`).join("");
-    bottom = `<div class="muted">Tram · arrêt ${esc(b.stop)}</div>
+    bottom = `<div class="muted">Prochains passages · ${esc(b.stop)}</div>
       <div class="trams">${rows || `<div class="error">Aucun passage prévu</div>`}</div>`;
   }
   card.innerHTML = top + (top && bottom ? `<div class="sep"></div>` : "") + bottom;

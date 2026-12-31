@@ -219,7 +219,7 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![hide, appearance, apps, launch_app, command_states, run_command, weather, departures, notion, mails, open_url, claude_usage, pair, take_pair_request,
             settings::first_run, settings::settings_load, settings::settings_save, settings::secrets_present, settings::secret_set,
-            settings::service_test, settings::find_place, settings::installed_apps, settings::gmail_connect, locate::locate])
+            settings::service_test, settings::find_place, settings::find_stops, settings::notion_databases, settings::mail_folders, settings::installed_apps, settings::gmail_connect, locate::locate])
         .setup(|app| {
             watch_mounts(app.handle());
             shortcut::ensure(&config::load().shortcut, &config::dir().join("shortcut-created"));

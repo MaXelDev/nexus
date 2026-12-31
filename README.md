@@ -19,11 +19,11 @@
 
 - **Clock**: big time, date, 24-hour progress bar, ISO week.
 - **App launcher**: a 3×3 grid of your apps with their real theme icons.
-- **Command buttons**: open a WezTerm window running a command in your interactive shell. A button can depend on a path, such as a USB key, and turns on or off live as drives are mounted.
+- **Command buttons**: open a terminal window running a command in your interactive shell. A button can depend on a path, such as a USB key, and turns on or off live as drives are mounted.
 - **Weather** from Open-Meteo, no key needed.
-- **Next departures**: real-time public transport. Lyon TCL is built in, and other networks can be added.
+- **Next departures**: search your stop by name in the many cities covered by [Transitous](https://transitous.org/), no account needed. Lyon (TCL) also has real-time data with a free account.
 - **Notion**: today's tasks, next exam with a countdown, and a health score ring.
-- **Mail**: Gmail labels and IMAP folders for "urgent" and "to do" mail, in tabs, read-only.
+- **Mail**: Gmail and any IMAP box, in tabs, read-only. You choose the folders to show.
 - **Claude usage**: 5-hour session and weekly quotas of your Claude plan.
 - **Light on resources**: nothing refreshes while the dashboard is hidden. In our measurements it used about 150 MB of RAM and under 0.1 % CPU.
 - **Your secrets stay in the GNOME keyring**, never in a file.
@@ -61,7 +61,7 @@ npm install
 npm run tauri build    # → src-tauri/target/release/bundle/rpm/
 ```
 
-Runtime tools are already on Fedora Workstation: `secret-tool` (libsecret), `gtk-launch` (GTK 3) and `xdg-open`. The command buttons use [WezTerm](https://wezfurlong.org/wezterm/).
+Runtime tools are already on Fedora Workstation: `secret-tool` (libsecret), `gtk-launch` (GTK 3) and `xdg-open`. The command buttons use the first terminal found among WezTerm, Ptyxis (the Fedora default), GNOME Console, GNOME Terminal, Konsole, kitty, Alacritty, foot and xterm.
 
 ## First steps
 
@@ -78,40 +78,41 @@ Start with the weather: type your city and pick it in the list, or click **Utili
 | Card | What you need | Effort |
 |---|---|---|
 | Weather | Nothing, just your city | Seconds |
-| Apps, commands | Nothing. Commands open in [WezTerm](https://wezfurlong.org/wezterm/) | Seconds |
-| Mail (IMAP) | Your mail server, address and password | Easy |
-| Notion | A free integration token | A few steps |
-| Transport (Lyon TCL) | A free data.grandlyon.com account | A few steps |
-| Mail (Gmail) | Your own Google Cloud project | The longest one |
+| Apps, commands | Nothing | Seconds |
+| Transport | Nothing, just the name of your stop | Seconds |
+| Gmail | A Google app password | A few minutes |
+| Other mail (IMAP) | Your mail server, address and password | A few minutes |
+| Notion | A free integration token | A few minutes |
 
 Passwords and tokens go straight to the GNOME keyring. The panel can replace them but never shows them again.
+
+### Transport
+
+Type the name of your stop and its city, then pick it in the list. You can keep only some lines.
+
+The times come from [Transitous](https://transitous.org/sources/), a free community service that also uses OpenStreetMap data. Where a network does not share its live data, you see the planned timetable, without delays.
+
+For real-time data in Lyon, choose **Lyon (TCL)** as the network, create a free account on [data.grandlyon.com](https://data.grandlyon.com/), and request access to **"Prochains passages du réseau TCL"**.
+
+### Gmail
+
+1. Turn on [2-Step Verification](https://myaccount.google.com/security) for your Google account.
+2. Create an [app password](https://myaccount.google.com/apppasswords) named NEXUS.
+3. Click **+ Boîte Gmail**, then save your address and that app password, not your usual one.
+4. Choose the labels to show. The inbox is selected to begin with.
+
+Some work, school or protected accounts do not allow app passwords. In that case, see [Gmail through Google Cloud](#gmail-through-google-cloud).
+
+### Other mail (IMAP)
+
+Click **+ Autre boîte mail (IMAP)**, then enter the server and the port (993 in most cases). Save your address and password, then choose the folders. NEXUS opens folders read-only and never marks mail as read. Some providers require an app password here too.
 
 ### Notion
 
 1. Create an internal integration at <https://www.notion.so/profile/integrations> and copy its token into **Jeton de l'intégration**.
 2. In Notion, open your tasks database, then **•••** → **Connections**, and add your integration.
-3. Paste the link of the database, and check that the property names match yours. They are case-sensitive.
-4. Optional, **Santé**: the average of a number or formula property over the last 7 days.
-
-### Gmail
-
-Google requires each user to create their own access for an app like this one. You only do it once.
-
-1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable the **Gmail API**.
-2. Set up the OAuth consent screen as an *External* app in testing mode, and add your address as a test user.
-3. Create an OAuth client of type **Desktop app**, and copy its id and secret into the panel.
-4. Click **Autoriser dans le navigateur**. NEXUS asks for read-only access.
-5. Enter the names of the Gmail labels that hold your urgent mail and your mail to deal with.
-
-### Other mail (IMAP)
-
-Click **+ Autre boîte mail (IMAP)**, then enter the server, the port (993 in most cases) and the folder names. Save your address and password in the same block. NEXUS opens folders read-only and never marks mail as read. Some providers require an app password instead of your usual one.
-
-### Public transport (Lyon TCL)
-
-1. Create a free account on [data.grandlyon.com](https://data.grandlyon.com/) and request access to **"Prochains passages du réseau TCL"**.
-2. Save your account in the panel.
-3. Find your stop ids, one per direction, in [this list](https://data.grandlyon.com/fr/datapusher/ws/rdata/tcl_sytral.tclarret/all.json), and enter them separated by commas.
+3. Click **Charger mes bases** and pick your database. NEXUS suggests the columns to use, and you can change them.
+4. Optional, **Santé**: the average of a number or formula column over the last 7 days.
 
 ### Claude usage
 
@@ -122,6 +123,16 @@ The card reads the token Claude Code already stores in `~/.claude/.credentials.j
 The panel writes `~/.config/nexus/config.toml`, keeps your comments, and saves the previous version as `config.toml.bak`. You can also edit the file by hand: [`config.example.toml`](config.example.toml) documents every key, including the ones the panel does not show (shortcut, logo, wallpaper blur, exact weather position, Android relay). Changes apply the next time the dashboard opens, except `[[apps]]`, which needs a restart of NEXUS.
 
 From a clone of this repository, `scripts/setup-secrets.sh` stores the secrets from a terminal and `scripts/check-secrets.sh` tests each service. Secrets use the attributes `service nexus key <name>`.
+
+### Gmail through Google Cloud
+
+This way needs no app password, opens the exact message on click, and is the one the Android relay uses.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable the **Gmail API**.
+2. Set up the OAuth consent screen as an *External* app in testing mode, and add your address as a test user.
+3. Create an OAuth client of type **Desktop app**.
+4. In `config.toml`, add a `[[mail]]` box with `kind = "gmail"`, as in the example file.
+5. In the settings panel, save the client id and secret, then click **Autoriser dans le navigateur**. NEXUS asks for read-only access.
 
 ## Real blur with Blur My Shell
 
@@ -139,6 +150,8 @@ Wayland does not let an app blur what is behind its window, so by default NEXUS 
 ## Android app (optional)
 
 <img src="docs/screenshot-android.png" alt="NEXUS Android showing demo data" width="300" align="right">
+
+> The relay reads the TCL departures, a Notion database with a subject and a status, and Gmail through Google Cloud. The other choices of the PC settings are not available on the phone yet.
 
 A one-screen companion for the phone: Notion, weather, trams, mail counts, Claude usage and three shortcuts, in the same glass style. Every block opens its app: Notion, the weather page, Gmail, Claude, the camera, Bitwarden Authenticator, Google Wallet. It never holds an API key: it talks to **nexus-relay**, a small Cloudflare Worker you deploy on your own free account, and stores a single read-only token.
 
@@ -233,7 +246,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 sudo dnf remove nexus-dashboard
 rm -rf ~/.config/nexus ~/.local/share/io.github.nexus.dashboard
 for k in notion_token gmail_client_id gmail_client_secret gmail_refresh_token \
-         zmail_user zmail_password grandlyon_user grandlyon_password; do
+         gmail_user gmail_password mail_user mail_password grandlyon_user grandlyon_password; do
   secret-tool clear service nexus key "$k"
 done
 ```
@@ -254,8 +267,8 @@ Issues and pull requests are welcome. Keep changes small, keep every card option
 
 NEXUS est un tableau de bord plein écran pour Fedora GNOME (Wayland). Il reste caché et s'affiche avec un raccourci (Super+², la touche au-dessus de Tab, créé automatiquement).
 
-Il regroupe l'horloge, vos applications, des commandes WezTerm, la météo, les prochains passages des transports, Notion, vos mails Gmail et IMAP, et votre quota Claude.
+Il regroupe l'horloge, vos applications, des boutons de commandes, la météo, les prochains passages des transports, Notion, vos mails Gmail et IMAP, et votre quota Claude.
 
-Les secrets restent dans le trousseau GNOME, et toute la configuration est dans `~/.config/nexus/config.toml`. Installation : `sudo dnf install ./nexus-dashboard-*.rpm`, c'est tout.
+Les secrets restent dans le trousseau GNOME, et tout se règle dans l'application, sans fichier à modifier. Installation : `sudo dnf install ./nexus-dashboard-*.rpm`, puis Super+² : les réglages s'ouvrent au premier lancement.
 
 Une appli Android (APK) optionnelle affiche le même résumé sur le téléphone via un relais Cloudflare personnel : aucune clé d'API sur le téléphone, un seul jeton en lecture seule, révocable avec `scripts/relay-revoke.sh` en cas de perte (voir « Android app »).

@@ -1,4 +1,4 @@
-// Command buttons: each opens a new WezTerm window running the command in an interactive
+// Command buttons: each opens a new terminal window running the command in an interactive
 // shell (so zsh aliases work), then stays on that shell to show the result.
 use crate::config::{expand_home, CommandEntry};
 use std::path::Path;
@@ -31,6 +31,24 @@ pub fn states(entries: &[CommandEntry]) -> Vec<CommandState> {
         .collect()
 }
 
+/// Terminals we know how to start, best first, with the options that come before the command.
+/// `{}` is the working directory.
+const TERMINALS: [(&str, &[&str]); 9] = [
+    ("wezterm", &["start", "--cwd", "{}", "--"]),
+    ("ptyxis", &["--new-window", "--working-directory={}", "--"]), // Fedora Workstation's default
+    ("kgx", &["--working-directory={}", "--"]),
+    ("gnome-terminal", &["--working-directory={}", "--"]),
+    ("konsole", &["--workdir", "{}", "-e"]),
+    ("kitty", &["--directory", "{}"]),
+    ("alacritty", &["--working-directory", "{}", "-e"]),
+    ("foot", &["--working-directory={}"]),
+    ("xterm", &["-e"]),
+];
+
+fn in_path(name: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
+}
+
 pub fn run(c: &CommandEntry) -> Result<(), String> {
     if !available(c) {
         return Err(format!("« {} » indisponible", c.label));
@@ -40,12 +58,13 @@ pub fn run(c: &CommandEntry) -> Result<(), String> {
     let cwd = if Path::new(&cwd).is_dir() { cwd } else { expand_home("~") };
     // Args are passed as a list, so the command string is never re-split by us; only the
     // user's own shell interprets it, exactly as if typed in a terminal.
-    let mut child = Command::new("wezterm")
-        .args(["start", "--cwd"])
-        .arg(&cwd)
-        .args(["--", &shell, "-ic", &format!("{}; exec {shell}", c.command)])
+    let (terminal, options) = TERMINALS.iter().find(|(name, _)| in_path(name)).ok_or("aucun terminal trouvé")?;
+    let mut child = Command::new(terminal)
+        .args(options.iter().map(|o| o.replace("{}", &cwd.to_string_lossy())))
+        .args([&shell, "-ic", &format!("{}; exec {shell}", c.command)])
+        .current_dir(&cwd)
         .spawn()
-        .map_err(|e| format!("wezterm : {e}"))?;
+        .map_err(|e| format!("{terminal} : {e}"))?;
     std::thread::spawn(move || child.wait());
     Ok(())
 }

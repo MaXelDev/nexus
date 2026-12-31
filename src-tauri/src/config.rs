@@ -11,7 +11,7 @@ pub struct Config {
     /// "" = never touch the keyboard settings. Once created, edit it in GNOME Settings, not here.
     #[serde(default = "default_shortcut")]
     pub shortcut: String,
-    /// Missing key = a few stock Fedora Workstation apps, so a fresh install isn't empty.
+    /// Missing key = the stock Fedora Workstation apps that are installed, so a fresh install isn't empty.
     #[serde(default = "default_apps")]
     pub apps: Vec<AppEntry>,
     pub commands: Vec<CommandEntry>,
@@ -37,8 +37,10 @@ fn default_apps() -> Vec<AppEntry> {
         ("Éditeur", "org.gnome.TextEditor"), ("Agenda", "org.gnome.Calendar"), ("Calculatrice", "org.gnome.Calculator"),
         ("Logiciels", "org.gnome.Software"), ("Moniteur", "org.gnome.SystemMonitor"), ("Paramètres", "org.gnome.Settings"),
     ]
+    .into_iter()
+    .filter(|(_, desktop)| crate::launcher::desktop_file(desktop).is_some())
     .map(|(name, desktop)| AppEntry { name: name.into(), desktop: desktop.into() })
-    .into()
+    .collect()
 }
 
 #[derive(Deserialize)]
@@ -54,8 +56,10 @@ pub struct MailCfg {
     /// Caption above the list (e.g. "Boîte INSA").
     #[serde(default)]
     pub label: String,
-    /// Gmail label / IMAP folder holding urgent mail, and the one holding mail to deal with.
+    /// Gmail label / IMAP folder holding urgent mail, and the one holding mail to deal with. Empty = none.
+    #[serde(default)]
     pub urgent: String,
+    #[serde(default)]
     pub todo: String,
     /// IMAP only: page opened when a mail is clicked (webmail).
     pub open_url: Option<String>,
@@ -93,12 +97,18 @@ pub struct NotionCfg {
 pub struct NotionTasks {
     pub database: String,
     pub title: String,
+    /// Empty = tasks have no subject (and there is no exam).
+    #[serde(default)]
     pub subject: String,
     pub date: String,
+    /// A status, a select or a checkbox; empty = nothing is ever done.
+    #[serde(default)]
     pub status: String,
-    /// Status value meaning "done".
+    /// Status value meaning "done" (unused for a checkbox).
+    #[serde(default)]
     pub done_value: String,
-    /// Subject value marking an exam; the exam's title is shown as its subject.
+    /// Subject value marking an exam; the exam's title is shown as its subject. Empty = no exam.
+    #[serde(default)]
     pub exam_value: String,
 }
 
@@ -126,8 +136,12 @@ pub struct TransportCfg {
     pub provider: String,
     #[serde(default)]
     pub stop_name: String,
-    /// Provider stop ids (TCL: one id per direction/platform).
+    /// TCL stop ids, one per direction/platform.
+    #[serde(default)]
     pub stop_ids: Vec<u32>,
+    /// Transitous stop id.
+    #[serde(default)]
+    pub stop_id: String,
     /// Keep only these lines; empty = all.
     #[serde(default)]
     pub lines: Vec<String>,
@@ -205,7 +219,8 @@ mod tests {
     fn partial_file_keeps_defaults() {
         let c: Config = toml::from_str("[appearance]\nwallpaper_blur = false\n").unwrap();
         assert!(!c.appearance.wallpaper_blur);
-        assert_eq!((c.apps.len(), c.shortcut.as_str()), (9, "<Super>Above_Tab")); // fresh-install defaults
+        assert!(c.apps.iter().all(|a| crate::launcher::desktop_file(&a.desktop).is_some())); // fresh install: no grey tile
+        assert_eq!(c.shortcut, "<Super>Above_Tab");
         let c: Config = toml::from_str("apps = []\nshortcut = \"\"").unwrap();
         assert!(c.apps.is_empty() && c.shortcut.is_empty());
         assert!(c.appearance.logo.is_some());
