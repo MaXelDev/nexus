@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Settings panel (gear next to the clock): connect and test weather, transport, Notion and mail, choose the app tiles and edit the command buttons without touching `config.toml` by hand. Your comments in the file are kept, and the previous version is saved as `config.toml.bak`. Secrets go straight to the GNOME keyring and are never shown again.
+
 ## [1.2.2] — 2026-12-29
 
 - The package is now called `nexus-dashboard`. Fedora ships an unrelated `nexus` package (a scientific data format), and `dnf upgrade` replaced NEXUS with it. The command stays `nexus`, and your settings, keyring entries and shortcut are kept.

@@ -16,7 +16,7 @@ Attention : dans le zsh de l'utilisateur, `install` est un alias de `sudo dnf in
 
 ## Arborescence
 - `src-tauri/` : backend Rust (un module par service : notion, gmail, imap, weather, transport, claude_usage, launcher, commands).
-- `src/` : frontend.
+- `src/` : frontend (`settings.ts` = panneau de réglages ; côté Rust `settings.rs`, écrit `config.toml` avec `toml_edit` pour garder les commentaires).
 - `scripts/setup-secrets.sh`, `scripts/check-secrets.sh` : saisie masquée / vérification OK-ERREUR des secrets.
 - `config.example.toml` : config générique commentée ; la vraie config est dans `~/.config/nexus/config.toml`.
 - `docs/` : maquettes (PC, Android), ADR (0004-0007 : relais, appairage, Keystore, structure mobile), `relay-api.md`.

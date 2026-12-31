@@ -19,6 +19,7 @@
 
   <div class="col col-center">
     <header class="clock-wrap" data-from="top" data-delay=".1">
+      <button class="nx-btn gear" id="gear" type="button" aria-label="Réglages" title="Réglages"></button>
       <div class="nx-glass clock" id="clock" role="timer" aria-label="Heure actuelle"></div>
     </header>
     <div class="spacer"></div>
@@ -37,6 +38,9 @@
     <div id="pair-qr" class="pair-qr"></div>
     <p id="pair-msg" class="pair-msg"></p>
   </div>
+</div>
+<div id="settings" class="pair" hidden>
+  <div class="nx-glass st-panel" role="dialog" aria-modal="true" aria-labelledby="st-title"></div>
 </div>
 </body>
 </html>

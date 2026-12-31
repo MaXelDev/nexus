@@ -76,6 +76,12 @@ export function resetText(iso: string | null, now = Date.now()) {
   return `Réinitialisation ${WEEKDAY.format(t)} à ${t.getHours()} h`;
 }
 
+/** Notion database id from its URL (or an id with or without dashes); other text is returned as typed. */
+export function notionId(s: string) {
+  const path = s.trim().split("?")[0]; // "?v=" holds the id of the view, not of the database
+  return path.replaceAll("-", "").match(/[0-9a-f]{32}$/i)?.[0].toLowerCase() ?? s.trim();
+}
+
 /** Age of a piece of data, French: "à l'instant", "il y a 5 min", "il y a 3 h", "il y a 2 j". */
 export function ago(iso: string, now = Date.now()) {
   const m = Math.floor((now - Date.parse(iso)) / 60000);

@@ -31,6 +31,12 @@ pub struct Board {
     departures: Vec<Departure>,
 }
 
+impl Board {
+    pub fn len(&self) -> usize {
+        self.departures.len()
+    }
+}
+
 pub fn fetch(cfg: &TransportCfg) -> Result<Board, String> {
     let departures = match cfg.provider.as_str() {
         "tcl" => fetch_tcl(cfg)?,

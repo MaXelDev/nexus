@@ -1,7 +1,7 @@
 // Run with `npm test` (Node's built-in runner, TypeScript types stripped by Node).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ago, esc, examWhen, healthLabel, isoWeek, resetText, tramRows, wmo } from "./format.ts";
+import { ago, esc, examWhen, healthLabel, isoWeek, resetText, tramRows, wmo, notionId } from "./format.ts";
 
 test("esc neutralises HTML from mail subjects and Notion titles", () => {
   assert.equal(esc(`<img src=x onerror="alert(1)">'&`), "&#60;img src=x onerror=&#34;alert(1)&#34;&#62;&#39;&#38;");
@@ -61,4 +61,12 @@ test("ago rounds down to minutes, hours, days", () => {
   const now = Date.parse("2026-11-15T18:00:00Z");
   assert.deepEqual(["2026-11-15T17:59:30Z", "2026-11-15T17:55:00Z", "2026-11-15T15:00:00Z", "2026-11-13T17:00:00Z", "bad"].map((t) => ago(t, now)),
     ["à l'instant", "il y a 5 min", "il y a 3 h", "il y a 2 j", "à l'instant"]);
+});
+
+test("notionId takes the database id out of a URL", () => {
+  const id = "0123456789abcdef0123456789abcdef";
+  assert.equal(notionId(`https://www.notion.so/me/${id}?v=ffffffffffffffffffffffffffffffff`), id);
+  assert.equal(notionId(`https://www.notion.so/me/To-Do-${id}`), id);
+  assert.equal(notionId(" 01234567-89ab-cdef-0123-456789abcdef "), id);
+  assert.equal(notionId("abc"), "abc");
 });

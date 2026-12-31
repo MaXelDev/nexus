@@ -25,14 +25,18 @@ pub struct Mailbox {
     messages: Option<Vec<Message>>,
 }
 
+pub fn fetch(b: &MailCfg) -> Result<Vec<Message>, String> {
+    match &b.kind {
+        MailKind::Gmail => gmail(b),
+        MailKind::Imap { host, port, secret_prefix } => imap_box(b, host, *port, secret_prefix),
+    }
+}
+
 pub fn fetch_all(boxes: &[MailCfg]) -> Vec<Mailbox> {
     boxes
         .iter()
         .map(|b| {
-            let r = match &b.kind {
-                MailKind::Gmail => gmail(b),
-                MailKind::Imap { host, port, secret_prefix } => imap_box(b, host, *port, secret_prefix),
-            };
+            let r = fetch(b);
             if let Err(e) = &r {
                 eprintln!("nexus: {} : {e}", b.name);
             }

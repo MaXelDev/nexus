@@ -65,6 +65,7 @@ Runtime tools are already on Fedora Workstation: `secret-tool` (libsecret), `gtk
 
 ```bash
 mkdir -p ~/.config/nexus
+# Easiest: the gear next to the clock opens the settings panel. By hand:
 cp config.example.toml ~/.config/nexus/config.toml   # then edit it
 scripts/setup-secrets.sh                              # masked prompts, stored in the keyring
 scripts/check-secrets.sh                              # one test call per service: OK / ERREUR

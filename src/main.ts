@@ -10,6 +10,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { esc, examWhen, healthLabel, isoWeek, pad, tramRows, wmo, resetText, type Dep } from "./format";
 import { ICON, svg, WX_ICON } from "./icons";
+import { closeSettings, initSettings, openSettings, settingsOpen } from "./settings";
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -399,10 +400,24 @@ function onPick(id: string, cmd: string) {
   });
 }
 
+/** After a save in the settings panel: every card may have changed, appeared or gone. */
+function reloadCards() {
+  invoke<App[]>("apps").then(renderApps, console.error);
+  refreshCommands();
+  activeBox = -1;
+  refreshWeather();
+  refreshBoard();
+  refreshNotion();
+  refreshMails();
+}
+
 // ---------- boot ----------
 
 async function boot() {
   render();
+  $("gear").innerHTML = svg(ICON.gear, 18);
+  $("gear").addEventListener("click", openSettings);
+  initSettings({ saved: reloadCards, closeDashboard: close });
   if (!("__TAURI_INTERNALS__" in window)) return preview();
   await applyAppearance();
 
@@ -413,8 +428,13 @@ async function boot() {
   await listen("nx-open", open);
   await listen("nx-close", close);
   await listen("nx-pair", startPair);
-  // Escape closes the pairing panel first, then the dashboard.
-  addEventListener("keydown", (e) => { if (e.key === "Escape") ($("pair").hidden ? close() : endPair()); });
+  // Escape closes the pairing panel or the settings first, then the dashboard.
+  addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!$("pair").hidden) endPair();
+    else if (settingsOpen()) closeSettings();
+    else close();
+  });
   if (await invoke<boolean>("take_pair_request")) startPair();
   // Launched with --toggle as first instance: the window is already visible before listeners exist.
   if (await getCurrentWindow().isVisible()) open();

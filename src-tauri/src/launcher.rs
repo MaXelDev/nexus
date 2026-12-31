@@ -64,3 +64,63 @@ pub fn launch(entry: &AppEntry) -> Result<(), String> {
     std::thread::spawn(move || child.wait());
     Ok(())
 }
+
+/// An installed application, for the picker of the settings panel.
+#[derive(serde::Serialize)]
+pub struct Installed {
+    id: String,
+    name: String,
+}
+
+/// Name to show for a .desktop file, or None when menus must not list it.
+fn menu_name(text: &str, lang: &str) -> Option<String> {
+    // Only the main group: [Desktop Action …] groups have their own Name=.
+    let keys: std::collections::HashMap<&str, &str> = text
+        .lines()
+        .skip_while(|l| l.trim() != "[Desktop Entry]")
+        .skip(1)
+        .take_while(|l| !l.starts_with('['))
+        .filter_map(|l| l.split_once('=').map(|(k, v)| (k.trim(), v.trim())))
+        .collect();
+    let on = |k: &str| keys.get(k) == Some(&"true");
+    if keys.get("Type") != Some(&"Application") || on("NoDisplay") || on("Hidden") {
+        return None;
+    }
+    keys.get(format!("Name[{lang}]").as_str()).or(keys.get("Name")).map(|s| s.to_string())
+}
+
+pub fn installed() -> Vec<Installed> {
+    let lang = std::env::var("LANG").unwrap_or_default();
+    let lang = lang.split(['_', '.']).next().unwrap_or_default();
+    let mut seen = std::collections::HashSet::new();
+    let mut out: Vec<Installed> = app_dirs()
+        .iter()
+        .filter_map(|d| std::fs::read_dir(d).ok())
+        .flatten()
+        .flatten()
+        .filter_map(|f| {
+            let id = f.file_name().to_str()?.strip_suffix(".desktop")?.to_string();
+            // First directory wins, even when it hides the app (that's how users override an entry).
+            if !seen.insert(id.clone()) {
+                return None;
+            }
+            let name = menu_name(&std::fs::read_to_string(f.path()).ok()?, lang)?;
+            Some(Installed { id, name })
+        })
+        .collect();
+    out.sort_by_key(|a| a.name.to_lowercase());
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::menu_name;
+
+    #[test]
+    fn menu_name_is_localized_and_skips_hidden() {
+        let d = "[Desktop Entry]\nType=Application\nName=Files\nName[fr]=Fichiers\n[Desktop Action x]\nName=New\nNoDisplay=true\n";
+        assert_eq!(menu_name(d, "fr").as_deref(), Some("Fichiers"));
+        assert_eq!(menu_name(d, "de").as_deref(), Some("Files"));
+        assert_eq!(menu_name(&d.replace("Name=Files", "Name=Files\nNoDisplay=true"), "fr"), None);
+    }
+}
