@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-31
+
 - First start: the dashboard opens on empty settings with a short welcome, and each service explains its steps and links to the right website. The weather only asks for your city, or uses the GNOME location service when you click the button.
 - Transport in many cities, without an account: search your stop by name (Transitous, planned timetable where no live data is shared). TCL stops can be searched by name too.
 - Notion: pick your database and its columns from lists. The subject, the exam and the status are now optional, and the status can be a checkbox.

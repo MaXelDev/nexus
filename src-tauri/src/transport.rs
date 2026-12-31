@@ -75,7 +75,8 @@ fn fetch_tcl(cfg: &TransportCfg) -> Result<Vec<Departure>, String> {
 // ---------- Transitous ----------
 
 const TRANSITOUS: &str = "https://api.transitous.org/api";
-const APP: &str = concat!("nexus-dashboard/", env!("CARGO_PKG_VERSION"));
+/// Transitous asks apps to give their name, version and a contact.
+const APP: &str = concat!("nexus-dashboard/", env!("CARGO_PKG_VERSION"), " (+https://github.com/MaXelDev/nexus)");
 
 fn transitous(path: &str, query: &[(&str, &str)]) -> Result<Value, String> {
     crate::http::AGENT.get(&format!("{TRANSITOUS}/{path}"))
@@ -215,7 +216,7 @@ mod tests {
     #[test]
     #[ignore]
     fn live_stops() {
-        for (p, n) in [("transitous", "Homme de Fer"), ("transitous", "Vieux-Port Marseille"), ("tcl", "la doua")] {
+        for (p, n) in [("transitous", "Homme de Fer"), ("transitous", "Vieux-Port Marseille"), ("tcl", "bellecour")] {
             let s = find_stops(p, n).unwrap();
             println!("{p} {n}: {:?}", s.iter().map(|x| format!("{} ({}) {}", x.name, x.detail, x.ids.len())).collect::<Vec<_>>());
             if p == "transitous" {
